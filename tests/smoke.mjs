@@ -198,7 +198,12 @@ DB.prepare(`INSERT INTO posts (id, author_id, author, emoji, text, phase, timest
 const feedExpired = await call('/api/posts?limit=50');
 check('البوست اللي وقته خلص مش في الساحة', !feedExpired.data.posts.some((post) => post.id === expiredId));
 const expiredPage = await fetch(`${BASE}/p/` + expiredId);
-check('وصفحته بترجع 404', expiredPage.status === 404);
+const expiredHtml = await expiredPage.text();
+check('صفحة البوست المنتهي بتقول اختفى مع الفجر', expiredPage.status === 410 && expiredHtml.includes('الكلام ده اختفى مع الفجر'));
+check('وفيها سطر يشرح ليه', expiredHtml.includes('كلام الليل بيختفي مع الصبح'));
+check('وفيها زرار يرجع للساحة', expiredHtml.includes('روح للساحة'));
+const expiredApi = await call(`/api/posts?id=${expiredId}`);
+check('الـ API بيرجع 410 مع سبب واضح', expiredApi.status === 410 && expiredApi.data.expired === true, JSON.stringify(expiredApi.data));
 
 console.log('— سؤال الليلة');
 const withQuestion = await call('/api/posts?limit=5');

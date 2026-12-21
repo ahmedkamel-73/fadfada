@@ -36,6 +36,40 @@ function missingPage() {
 </html>`;
 }
 
+// صفحة بوست الليل اللي وقته خلص: مش رسالة خطأ، ده اللي حصل فعلاً.
+function dawnPage() {
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الكلام ده اختفى مع الفجر — فضفضة</title>
+<meta name="robots" content="noindex">
+<style>
+  html,body{margin:0;height:100%}
+  body{background:linear-gradient(180deg,#0F172A,#1E3A5F);color:#FFF8E7;
+    font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+    display:flex;align-items:center;justify-content:center;padding:24px}
+  .box{max-width:420px;text-align:center;background:#1E293B;border-radius:24px;padding:34px 24px;
+    box-shadow:0 18px 50px rgba(0,0,0,.35)}
+  .moon{font-size:34px;line-height:1}
+  h1{font-size:21px;margin:14px 0 10px}
+  p{font-size:14px;line-height:1.9;color:#CBD5E1;margin:0 0 24px}
+  a{display:inline-block;background:#FFD38A;color:#0F172A;text-decoration:none;
+    padding:12px 24px;border-radius:999px;font-weight:700;font-size:14px}
+</style>
+</head>
+<body>
+  <div class="box">
+    <div class="moon">🌙</div>
+    <h1>الكلام ده اختفى مع الفجر</h1>
+    <p>في فضفضة، كلام الليل بيختفي مع الصبح.</p>
+    <a href="/">روح للساحة</a>
+  </div>
+</body>
+</html>`;
+}
+
 export async function onRequest({ request, env, params }) {
   const url = new URL(request.url);
   const origin = siteOrigin(env, request);
@@ -44,8 +78,8 @@ export async function onRequest({ request, env, params }) {
   let post = null;
   try {
     post = await env.DB.prepare(
-      'SELECT text, author, timestamp FROM posts WHERE id = ?1 AND (expires_at IS NULL OR expires_at > ?2)',
-    ).bind(id, Date.now()).first();
+      'SELECT text, author, timestamp, expires_at FROM posts WHERE id = ?1',
+    ).bind(id).first();
   } catch {
     post = null;
   }
@@ -53,6 +87,14 @@ export async function onRequest({ request, env, params }) {
   if (!post) {
     return new Response(missingPage(), {
       status: 404,
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
+
+  // بوست الليل اللي وقته خلص: القارئ يفهم إنه اختفى، مش إن اللينك غلط.
+  if (post.expires_at && post.expires_at <= Date.now()) {
+    return new Response(dawnPage(), {
+      status: 410,
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
     });
   }

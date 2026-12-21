@@ -104,9 +104,12 @@ export async function onRequest({ request, env }) {
         const row = await env.DB.prepare(
           `SELECT p.*, u.points AS author_points
              FROM posts p LEFT JOIN users u ON u.id = p.author_id
-            WHERE p.id = ?1 AND (p.expires_at IS NULL OR p.expires_at > ?2)`,
-        ).bind(wanted, Date.now()).first();
+            WHERE p.id = ?1`,
+        ).bind(wanted).first();
         if (!row) return fail('البوست مش موجود', 404);
+        if (row.expires_at && row.expires_at <= Date.now()) {
+          return json({ error: 'الكلام ده اختفى مع الفجر', expired: true }, 410);
+        }
         const single = await repliesFor(env, [row], viewer);
         return json({ post: publicPost(row, viewer, single.get(row.id) || []) });
       }

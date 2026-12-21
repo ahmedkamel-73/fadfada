@@ -259,3 +259,10 @@ textarea { width: 100%; min-height: 70px; border-radius: 14px; border: 1px solid
 .reply-form { display: flex; gap: 6px; align-items: center; }
 .reply-form input { flex: 1; min-width: 0; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 12px; outline: none; min-height: 36px; }
 .reply-form .mini { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; }
+
+/* ---------- صفحة «اختفى مع الفجر» ---------- */
+.single-missing.dawn { background: var(--ink); color: #FFF8E7; }
+.single-missing.dawn h3 { color: #FFF8E7; }
+.single-missing.dawn .small { color: #CBD5E1; opacity: 1; }
+.single-missing.dawn .file-button { background: #FFD38A; color: #0F172A; }
+.dawn-moon { font-size: 30px; line-height: 1; margin-bottom: 10px; }

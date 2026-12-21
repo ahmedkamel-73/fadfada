@@ -37,7 +37,7 @@ const state = {
   user: null, token: localStorage.getItem(TOKEN_KEY) || '',
   posts: [], myPosts: [], people: [], ads: {}, tab: 'wall',
   emoji: '✨', regEmoji: '✨', mode: 'login', busy: false,
-  singleId: null, single: null, singleMissing: false,
+  singleId: null, single: null, singleMissing: false, singleExpired: false,
   cursor: null, hasMore: false, loading: true, loadingMore: false,
   pendingPosts: [], question: null,
 };
@@ -91,7 +91,9 @@ async function api(path, { method = 'GET', payload } = {}) {
   }
   if (!response.ok) {
     const problem = new Error(data.error || 'حصل خطأ، جرب تاني');
+    problem.status = response.status;
     if (Array.isArray(data.suggestions)) problem.suggestions = data.suggestions;
+    if (data.expired) problem.expired = true;
     throw problem;
   }
   return data;
@@ -371,6 +373,14 @@ function renderFeed() {
   const feed = $('feed');
   if (state.singleId) {
     $('questionBox').classList.add('hidden');
+    if (state.singleExpired) {
+      feed.innerHTML = `<div class="card single-missing dawn">
+        <div class="dawn-moon">🌙</div>
+        <h3>الكلام ده اختفى مع الفجر</h3>
+        <p class="small">في فضفضة، كلام الليل بيختفي مع الصبح.</p>
+        <a class="file-button" href="/">روح للساحة</a></div>`;
+      return;
+    }
     if (state.singleMissing) {
       feed.innerHTML = `<div class="card single-missing"><h3>البوست ده مش موجود</h3>
         <p class="small">يمكن صاحبه مسحه، أو اللينك غلط.</p>
@@ -498,10 +508,12 @@ async function loadSinglePost() {
     if (!data.post) throw new Error('مش موجود');
     state.single = data.post;
     state.singleMissing = false;
+    state.singleExpired = false;
     state.posts = [data.post];
-  } catch {
+  } catch (err) {
     state.single = null;
-    state.singleMissing = true;
+    state.singleExpired = Boolean(err.expired);
+    state.singleMissing = !err.expired;
     state.posts = [];
   }
   renderFeed();
