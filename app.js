@@ -67,13 +67,27 @@ function toast(message) {
 async function api(path, { method = 'GET', payload } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
-  const response = await fetch(path, {
-    method,
-    headers,
-    body: payload ? JSON.stringify(payload) : undefined,
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers,
+      body: payload ? JSON.stringify(payload) : undefined,
+    });
+  } catch {
+    throw new Error('مفيش نت. جرب تاني لما الشبكة ترجع');
+  }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'حصل خطأ');
+  if (response.status === 401 && state.token) {
+    state.user = null;
+    state.token = '';
+    localStorage.removeItem(TOKEN_KEY);
+    $('guestBar').classList.remove('hidden');
+    $('composer').classList.add('hidden');
+    openLogin();
+    throw new Error('الجلسة خلصت، سجل دخول تاني');
+  }
+  if (!response.ok) throw new Error(data.error || 'حصل خطأ، جرب تاني');
   return data;
 }
 
@@ -188,16 +202,25 @@ function adBlock(slot) {
   return `<div class="ad-slot" data-slot="${esc(slot)}">${html}</div>`;
 }
 
+// الوقت لوحده بيضيّع: بوست من امبارح بيبان كأنه النهاردة.
+function timeLabel(timestamp) {
+  const date = new Date(timestamp);
+  const clock = date.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' });
+  const day = date.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' });
+  const today = new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' });
+  return day === today ? clock : `${day} • ${clock}`;
+}
+
 function postCard(post) {
   const counts = [
-    ['like', 'heartOutline', post.likes], ['heart', 'heart', post.hearts], ['coffee', 'cup', post.coffees],
-  ].map(([type, glyph, value]) => (
-    `<button class="chip" data-react="${esc(type)}" data-post="${esc(post.id)}" aria-pressed="${post.mine[type] ? 'true' : 'false'}">${icon(glyph)} ${esc(value)}</button>`
+    ['like', 'heartOutline', post.likes, 'إعجاب'], ['heart', 'heart', post.hearts, 'قلب'], ['coffee', 'cup', post.coffees, 'قهوة'],
+  ].map(([type, glyph, value, label]) => (
+    `<button class="chip" data-react="${esc(type)}" data-post="${esc(post.id)}" aria-pressed="${post.mine[type] ? 'true' : 'false'}" aria-label="${esc(label)}: ${esc(value)}">${icon(glyph)} ${esc(value)}</button>`
   )).join('');
 
-  const report = post.isMine ? '' : `<button class="chip ghost" data-report="${esc(post.id)}">${icon('flag')} بلاغ</button>`;
-  const remove = post.isMine ? `<button class="chip ghost" data-delete="${esc(post.id)}">${icon('trash')}</button>` : '';
-  const time = new Date(post.timestamp).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' });
+  const report = post.isMine ? '' : `<button class="chip ghost" data-report="${esc(post.id)}" aria-label="بلاغ">${icon('flag')} بلاغ</button>`;
+  const remove = post.isMine ? `<button class="chip ghost" data-delete="${esc(post.id)}" aria-label="امسح البوست">${icon('trash')}</button>` : '';
+  const time = timeLabel(post.timestamp);
 
   return `<article class="post${post.highlighted ? ' highlight' : ''}" data-post-id="${esc(post.id)}">
     <div class="ava">${esc(post.emoji)}</div>
@@ -208,7 +231,7 @@ function postCard(post) {
         <span class="at">${esc(time)}</span>
       </div>
       <div class="text">${esc(post.text)}</div>
-      <div class="actions">${counts}<button class="chip ghost" data-share="${esc(post.id)}">${icon('share')} مشاركة</button>${report}${remove}</div>
+      <div class="actions">${counts}<button class="chip ghost" data-share="${esc(post.id)}" aria-label="شارك البوست">${icon('share')} مشاركة</button>${report}${remove}</div>
     </div>
   </article>`;
 }
@@ -421,7 +444,7 @@ function renderMine() {
       <h3>خواطري (${esc(mine.length)})</h3>
       <div class="list">${mine.length ? mine.map((post) => (
         `<div class="row"><div class="grow"><div class="txt">${esc(post.text)}</div></div>
-         <button class="mini" data-delete="${esc(post.id)}">${icon('trash')}</button></div>`
+         <button class="mini" data-delete="${esc(post.id)}" aria-label="امسح البوست">${icon('trash')}</button></div>`
       )).join('') : '<div class="small">لسه مفيش حاجة.</div>'}</div>
     </div>`;
   $('logoutBtn')?.addEventListener('click', logout);

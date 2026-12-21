@@ -66,7 +66,7 @@ a { color: inherit; }
 .post .actions { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
 .ico { width: 14px; height: 14px; vertical-align: -2px; flex: none; }
 .chip .ico { width: 13px; height: 13px; }
-.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 5px 10px; font-size: 11px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 5px 10px; min-height: 34px; font-size: 11px; cursor: pointer; font-variant-numeric: tabular-nums; }
 .chip[aria-pressed="true"] { background: var(--ink); color: #FFD38A; border-color: var(--ink); }
 .chip.ghost { opacity: .7; }
 .empty { text-align: center; padding: 80px 0; opacity: .6; font-size: 13px; }
@@ -137,7 +137,7 @@ textarea { width: 100%; min-height: 70px; border-radius: 14px; border: 1px solid
   .post .at { margin-inline-start: 0; }
   .post { padding: 14px 12px; gap: 10px; }
   .post .actions { gap: 4px; }
-  .chip { padding: 4px 8px; font-size: 10px; }
+  .chip { padding: 4px 8px; min-height: 32px; font-size: 10px; }
 }
 
 /* ---------- شريط التثبيت ---------- */
