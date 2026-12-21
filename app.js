@@ -1,3 +1,4 @@
+// نسخة التطبيق: 3.13.0 — بتتحدّث مع CHANGELOG-ar.md
 // فضفضة — الواجهة. كل نص جاي من المستخدم بيتحط في الصفحة بعد تهريب.
 const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = 'fadfada_token';
