@@ -69,7 +69,7 @@ export async function onRequest({ request, env }) {
   if (action === 'register') {
     if (username.length < 2) return fail('الاسم قصير، اكتب حرفين على الأقل.');
     if (!NAME_SHAPE.test(username)) return fail('الاسم يحتوي حروفًا غير مسموحة. اجعله عربيًا أو إنجليزيًا أو أرقامًا.');
-    if (password.length < 8) return fail('كلمة المرور يجب أن تكون ٨ أحرف على الأقل.');
+    if (password.length < 8) return fail('كلمة المرور يجب أن تكون 8 أحرف على الأقل.');
     if (RESERVED.includes(username.toLowerCase())) return fail('هذا الاسم محجوز، اختر غيره.', 409);
 
     // حد الإنشاء من نفس العنوان: الرقم كان هو اللي بيمنع الحسابات المتعددة.

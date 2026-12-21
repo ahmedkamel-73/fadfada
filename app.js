@@ -227,7 +227,7 @@ function adBlock(slot) {
 }
 
 // أدوات العدد: العربية بتغيّر صيغة الكلمة والفعل مع العدد.
-const AR_NUM = (n) => Number(n).toLocaleString('ar-EG');
+const AR_NUM = (n) => Number(n).toLocaleString('en-US');
 function unitFor(n, one, two, few, many) {
   if (n === 1) return one;
   if (n === 2) return two;
@@ -240,9 +240,9 @@ function verbFor(n) { return n >= 1 && n <= 10 ? 'تبقّت' : 'يتبقّى'; 
 // الوقت لوحده بيضيّع: منشور من الأمس يبدو كأنه اليوم.
 function timeLabel(timestamp) {
   const date = new Date(timestamp);
-  const clock = date.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' });
-  const day = date.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' });
-  const today = new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' });
+  const clock = date.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' });
+  const day = date.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' });
+  const today = new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' });
   return day === today ? clock : `${day} • ${clock}`;
 }
 
@@ -290,7 +290,7 @@ function repliesBlock(post) {
     </div>`).join('');
   const form = canWrite
     ? `<div class="reply-form">
-        <input id="reply-${esc(post.id)}" maxlength="60" placeholder="رد واحد فقط، ٦٠ حرفًا" aria-label="ردك">
+        <input id="reply-${esc(post.id)}" maxlength="60" placeholder="رد واحد فقط، 60 حرفًا" aria-label="ردك">
         <button class="mini" data-send-reply="${esc(post.id)}" type="button">${icon('send')}</button>
       </div>`
     : '';
@@ -821,9 +821,9 @@ function renderMine() {
         </div>
         <button class="mini" id="logoutBtn" type="button">خروج</button>
       </div>
-      <div class="points">${icon('coin')} ${esc(points.toLocaleString('ar-EG'))} نقطة</div>
+      <div class="points">${icon('coin')} ${esc(points.toLocaleString('en-US'))} نقطة</div>
       <div class="bar"><span style="width:${percent}%"></span></div>
-      <div class="small">${next ? `يتبقّى ${esc((next.min - points).toLocaleString('ar-EG'))} نقطة للوصول إلى ${esc(next.title)}` : 'بلغت أعلى مكانة'}</div>
+      <div class="small">${next ? `يتبقّى ${esc((next.min - points).toLocaleString('en-US'))} نقطة للوصول إلى ${esc(next.title)}` : 'بلغت أعلى مكانة'}</div>
       <p class="small">النقاط مكانة لا مال. لا سحب ولا تحويل.</p>
     </div>
     <div class="card">
@@ -874,7 +874,7 @@ async function renderPeople() {
   panel.innerHTML = `<div class="card"><h3>الناس (${esc(state.people.length)})</h3><div class="list">${state.people.length
     ? state.people.map((person) => (
       `<div class="row"><span>${esc(person.emoji)}</span><div class="grow"><b>${esc(person.username)}</b>
-       <div class="small">${esc(person.rank)}</div></div><span class="small">${esc(person.points.toLocaleString('ar-EG'))}</span></div>`
+       <div class="small">${esc(person.rank)}</div></div><span class="small">${esc(person.points.toLocaleString('en-US'))}</span></div>`
     )).join('')
     : '<div class="small">لا يوجد أحد بعد.</div>'}</div></div>`;
 }
@@ -965,7 +965,7 @@ function adminOverviewCard(overview) {
         <div class="stat"><b>${esc(arabicDigits(totals.reactions || 0))}</b><span>تفاعل</span></div>
         <div class="stat"><b>${esc(arabicDigits(totals.replies || 0))}</b><span>رد</span></div>
       </div>
-      <p class="small">تُحتسب التفاعلات في الرسم من سجل التفاعلات الذي بدأ في ٢١ ديسمبر ٢٠٢٦ — والتفاعلات الأقدم غير مسجّلة بالتاريخ، لذا قد يكون رقم «تفاعل» الإجمالي أكبر من مجموع الأعمدة.</p>
+      <p class="small">تُحتسب التفاعلات في الرسم من سجل التفاعلات الذي بدأ في 21 ديسمبر 2026 — والتفاعلات الأقدم غير مسجّلة بالتاريخ، لذا قد يكون رقم «تفاعل» الإجمالي أكبر من مجموع الأعمدة.</p>
     </div>`;
 }
 
@@ -976,7 +976,7 @@ function adminUsersCard(users, query) {
       <input id="userSearch" class="search" placeholder="ابحث بالاسم" value="${esc(query || '')}" autocomplete="off">
       <div class="list">${list.length ? list.map((user) => {
         const isAdmin = user.role === 'admin';
-        const joined = new Date(user.createdAt).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' });
+        const joined = new Date(user.createdAt).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric' });
         return `<div class="row user-row">
           <span class="user-ava">${esc(user.emoji || '✨')}</span>
           <div class="grow">
@@ -1002,7 +1002,7 @@ function adminPostsCard(posts, query) {
       <h3>المنشورات (${esc(arabicDigits(list.length))})</h3>
       <input id="postSearch" class="search" placeholder="ابحث في النص أو اسم الكاتب" value="${esc(query || '')}" autocomplete="off">
       <div class="list">${list.length ? list.map((post) => {
-        const when = new Date(post.timestamp).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        const when = new Date(post.timestamp).toLocaleString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
         return `<div class="row post-row">
           <div class="grow">
             <div class="txt">${esc(post.text)}</div>
@@ -1045,7 +1045,7 @@ function adminQuestionsCard(data, query) {
       <h3>أسئلة الليلة</h3>
       ${tonight ? `<p class="small">سؤال الليلة: <b>${esc(tonight.text)}</b></p>` : '<p class="small">لا توجد أسئلة.</p>'}
       <input id="questionSearch" type="search" placeholder="ابحث في الأسئلة" value="${esc(query || '')}" />
-      <p class="small">${esc(arabicDigits(questions.length))} سؤال${query ? ` (من ${esc(arabicDigits(data.total || 0))})` : ''} — السؤال بيتغير كل ليلة ٩ مساءً بالترتيب.</p>
+      <p class="small">${esc(arabicDigits(questions.length))} سؤال${query ? ` (من ${esc(arabicDigits(data.total || 0))})` : ''} — السؤال يتغيّر كل ليلة الساعة 9 مساءً بالترتيب.</p>
       <div class="admin-list">
         ${questions.map((question) => `<div class="row">
           <span class="small" style="opacity:.5">${esc(arabicDigits(question.position || 0))}</span>
@@ -1064,7 +1064,7 @@ function adminQuestionsCard(data, query) {
 
 const AD_SLOTS = [
   { key: 'top_feed', label: 'أعلى الساحة' },
-  { key: 'feed_every_5', label: 'وسط الساحة (كل ٥ منشورات)' },
+  { key: 'feed_every_5', label: 'وسط الساحة (كل 5 منشورات)' },
   { key: 'login_banner', label: 'شاشة الدخول' },
   { key: 'post_page', label: 'صفحة المنشور (تحت المنشور وفوق الردود)' },
 ];
