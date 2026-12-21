@@ -325,6 +325,16 @@ check('تفاعل الحساب الممسوح اتشال من البوستات',
 const usersAfter = await call('/api/admin?section=users', { token: adminToken });
 check('الحساب الممسوح مش في القايمة', !(usersAfter.data.users || []).some((user) => user.id === regE.data.user.id));
 
+console.log('— نظرة عامة');
+const overview = await call('/api/admin?section=overview', { token: adminToken });
+check('نظرة عامة بترجع ٧ أيام', overview.status === 200 && (overview.data.days || []).length === 7, JSON.stringify(overview.data).slice(0, 120));
+check('كل يوم فيه بوستات ومستخدمين وردود', (overview.data.days || []).every((day) => typeof day.posts === 'number' && typeof day.users === 'number' && typeof day.replies === 'number'));
+const today = (overview.data.days || [])[6];
+check('آخر يوم هو النهاردة وفيه بوستات', today?.posts > 0, JSON.stringify(today));
+check('الإجماليات موجودة', typeof overview.data.totals?.posts === 'number' && typeof overview.data.totals?.reactions === 'number');
+const userOverview = await call('/api/admin?section=overview', { token: tokenB });
+check('مستخدم عادي ممنوع من نظرة عامة', userOverview.status === 403);
+
 console.log('— إدارة البوستات');
 const postsList = await call('/api/admin?section=posts', { token: adminToken });
 check('قايمة البوستات بترجع النص والعدّادات', Array.isArray(postsList.data.posts) && postsList.data.posts.every((post) => typeof post.likes === 'number' && typeof post.replies === 'number'));

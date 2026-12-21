@@ -52,3 +52,14 @@ export function nineWindow(ms = Date.now()) {
 export function nightIndex(ms = Date.now()) {
   return Math.floor(nineWindow(ms).startsAt / (24 * 60 * 60 * 1000));
 }
+
+// حدود اليوم بتوقيت القاهرة، للرسم البياني في اللوحة.
+export function cairoDayStart(ms = Date.now()) {
+  const p = cairoParts(ms);
+  return Date.UTC(p.year, p.month - 1, p.day, 0, 0, 0) - cairoOffset(ms);
+}
+
+export function cairoDayLabel(ms) {
+  const p = cairoParts(ms);
+  return `${p.day}/${p.month}`;
+}

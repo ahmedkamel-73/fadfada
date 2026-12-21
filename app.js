@@ -772,7 +772,8 @@ async function renderPeople() {
 }
 
 /* ---------- لوحة الأدمن ---------- */
-const arabicDigits = (value) => String(value).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+// اللوحة بتستخدم أرقام عادية (1، 2، 0) — «١» و«٠» بيتلخبطوا في الحجم الصغير.
+const arabicDigits = (value) => String(value);
 
 // عدّاد البلاغات الجديدة: بيبان على تاب «لوحة» نفسه عشان مفيش شغل يعدي من غير ما حد يشوفه.
 function setAdminBadge(count) {
@@ -821,6 +822,42 @@ function adminStatsCard(stats) {
         <div class="stat"><b>${esc(arabicDigits(stats.flagged))}</b><span>متبلّغ عنه</span></div>
       </div>
       <p class="small">الأرقام دي من الداتابيز مباشرة.</p>
+    </div>`;
+}
+
+function adminOverviewCard(overview) {
+  const days = overview?.days || [];
+  const totals = overview?.totals || {};
+  const max = Math.max(1, ...days.map((day) => Math.max(day.posts, day.users, day.replies)));
+  const bars = days.map((day) => `<div class="chart-day">
+      <div class="chart-bars">
+        <span class="bar posts" style="height:${Math.round((day.posts / max) * 100)}%" title="بوستات: ${day.posts}"></span>
+        <span class="bar users" style="height:${Math.round((day.users / max) * 100)}%" title="مستخدمين: ${day.users}"></span>
+        <span class="bar replies" style="height:${Math.round((day.replies / max) * 100)}%" title="ردود: ${day.replies}"></span>
+      </div>
+      <span class="chart-label">${esc(day.label)}</span>
+    </div>`).join('');
+
+  return `<div class="card">
+      <h3>آخر ٧ أيام</h3>
+      <div class="chart">${bars}</div>
+      <div class="chart-legend">
+        <span><i class="dot posts"></i> بوستات</span>
+        <span><i class="dot users"></i> مستخدمين جداد</span>
+        <span><i class="dot replies"></i> ردود</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>الإجمالي</h3>
+      <div class="stats">
+        <div class="stat"><b>${esc(arabicDigits(totals.posts || 0))}</b><span>بوست</span></div>
+        <div class="stat"><b>${esc(arabicDigits(totals.users || 0))}</b><span>مستخدم</span></div>
+        <div class="stat"><b>${esc(arabicDigits(totals.reactions || 0))}</b><span>تفاعل</span></div>
+      </div>
+      <div class="stats" style="margin-top:8px">
+        <div class="stat"><b>${esc(arabicDigits(totals.replies || 0))}</b><span>رد</span></div>
+      </div>
+      <p class="small">التفاعل الرقم ده إجمالي حالي — مش عندنا سجل بالتاريخ لكل تفاعل، فالرسم بيوضح البوستات والمستخدمين والردود بس.</p>
     </div>`;
 }
 
@@ -1029,7 +1066,13 @@ async function renderAdmin() {
   } else if (section === 'ads') {
     body = adminAdsCard();
   } else {
-    body = adminStatsCard(data.stats) + adminReportsCard(data);
+    let overview = null;
+    try {
+      overview = await api('/api/admin?section=overview');
+    } catch (err) {
+      toast(err.message);
+    }
+    body = overview ? adminOverviewCard(overview) + adminReportsCard(data) : adminStatsCard(data.stats);
   }
 
   panel.innerHTML = adminNav(section) + body;

@@ -1,5 +1,6 @@
 import { body, cleanText, fail, json, preflight } from '../_lib/http.js';
 import { AuthError, requireAdmin } from '../_lib/auth.js';
+import { cairoDayLabel, cairoDayStart } from '../_lib/time.js';
 
 export async function onRequest({ request, env }) {
   const early = preflight(request);
@@ -33,6 +34,42 @@ export async function onRequest({ request, env }) {
             posts: row.posts,
             replies: row.replies,
           })),
+        });
+      }
+
+      // نظرة عامة: آخر ٧ أيام (بتوقيت القاهرة) + الإجماليات.
+      if (wanted === 'overview') {
+        const dayMs = 24 * 60 * 60 * 1000;
+        const todayStart = cairoDayStart();
+        const days = [];
+        for (let i = 6; i >= 0; i -= 1) {
+          const start = todayStart - i * dayMs;
+          const end = start + dayMs;
+          const [posts, users, replies] = await Promise.all([
+            env.DB.prepare('SELECT COUNT(*) AS n FROM posts WHERE timestamp >= ?1 AND timestamp < ?2').bind(start, end).first(),
+            env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?1 AND created_at < ?2').bind(start, end).first(),
+            env.DB.prepare('SELECT COUNT(*) AS n FROM replies WHERE created_at >= ?1 AND created_at < ?2').bind(start, end).first(),
+          ]);
+          days.push({
+            label: cairoDayLabel(start),
+            posts: posts?.n || 0,
+            users: users?.n || 0,
+            replies: replies?.n || 0,
+          });
+        }
+        const totals = await env.DB.prepare(
+          'SELECT COUNT(*) AS posts, SUM(likes) AS likes, SUM(hearts) AS hearts, SUM(coffees) AS coffees FROM posts',
+        ).first();
+        const totalsUsers = await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first();
+        const totalsReplies = await env.DB.prepare('SELECT COUNT(*) AS n FROM replies').first();
+        return json({
+          days,
+          totals: {
+            posts: totals?.posts || 0,
+            users: totalsUsers?.n || 0,
+            replies: totalsReplies?.n || 0,
+            reactions: (totals?.likes || 0) + (totals?.hearts || 0) + (totals?.coffees || 0),
+          },
         });
       }
 
