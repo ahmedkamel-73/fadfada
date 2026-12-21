@@ -317,3 +317,15 @@ textarea { width: 100%; min-height: 70px; border-radius: 14px; border: 1px solid
   font-family: inherit; background: #FFD38A; color: #0F172A; cursor: pointer; }
 .update-bar .update-x { background: transparent; color: #FFF8E7; font-size: 16px; padding: 0 6px; }
 body.update-open { padding-top: 44px; }
+
+/* ---------- الساحة الفاضية ---------- */
+.empty-state { padding: 22px 8px 8px; text-align: center; }
+.empty-pitch { font-size: 16px; line-height: 2; font-weight: 600; color: var(--fg); margin: 0 auto 18px; max-width: 460px; }
+.write-now { border: 0; border-radius: 999px; padding: 14px 34px; font: inherit; font-size: 15px; font-weight: 700;
+  background: #0F172A; color: #FFF8E7; cursor: pointer; box-shadow: 0 8px 22px rgba(15,23,42,.18); }
+.write-now:active { transform: translateY(1px); }
+.dawn-note { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 26px 0 0;
+  font-size: 12.5px; color: var(--fg); opacity: .55; }
+.dawn-ico { font-size: 14px; }
+.draft-hint { margin: 6px 0 2px; padding: 10px 12px; border-radius: 14px; font-size: 12.5px; line-height: 1.7;
+  background: rgba(245,158,11,.12); color: #7a4a00; text-align: center; }

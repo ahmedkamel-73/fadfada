@@ -40,7 +40,7 @@ const state = {
   emoji: '✨', regEmoji: '✨', mode: 'login', busy: false,
   singleId: null, single: null, singleMissing: false, singleExpired: false,
   cursor: null, hasMore: false, loading: true, loadingMore: false,
-  pendingPosts: [], question: null,
+  pendingPosts: [], question: null, draft: '', writingAsGuest: false,
   adminSection: 'users', adminQuery: '', adminPostQuery: '', adminQuestionQuery: '',
 };
 
@@ -180,6 +180,7 @@ async function submitAuth(event) {
     closeLogin();
     await refreshAll();
     toast(`أهلاً ${data.user.username}`);
+    if (state.draft) await publishDraft();
   } catch (err) {
     error.textContent = err.message;
     error.classList.remove('hidden');
@@ -205,6 +206,8 @@ function closeLogin() { $('login').classList.add('hidden'); }
 
 function logout() {
   state.user = null;
+  state.writingAsGuest = false;
+  state.draft = '';
   state.token = '';
   localStorage.removeItem(TOKEN_KEY);
   state.posts = [];
@@ -355,7 +358,7 @@ function patchReactions(post) {
 }
 
 // سؤال الليلة: بيتحط فوق الساحة، والبوسطات اللي بترد عليه بتظهر تحته في مكان بارز.
-function renderQuestion(question, answers) {
+function renderQuestion(question, answers, hideEmptyLine = false) {
   const box = $('questionBox');
   // الكارت بتاع السؤال بيخص الساحة بس — مش يظهر فوق لوحة الإدارة.
   if (!question || state.tab !== 'wall' || state.singleId) {
@@ -369,7 +372,7 @@ function renderQuestion(question, answers) {
     </div>
     <div class="q-answers">${answers.length
       ? answers.map(postCard).join('')
-      : '<div class="q-empty">لسه محدش كتب عنه. ابدأ انت.</div>'}</div>`;
+      : (hideEmptyLine ? '' : '<div class="q-empty">لسه محدش كتب عنه. ابدأ انت.</div>')}</div>`;
   box.classList.remove('hidden');
 }
 
@@ -401,13 +404,15 @@ function renderFeed() {
   if (!state.posts.length && !state.question) {
     feed.innerHTML = state.loading
       ? skeleton() + skeleton() + skeleton()
-      : '<div class="empty">لسه مفيش كلام.. ابدأ انت في فضفضة</div>';
+      : emptyWallBlock();
+    syncInstallBar();
     return;
   }
   const question = state.question;
+  const wallEmpty = !state.posts.length;
   const answers = question ? state.posts.filter((post) => post.questionId === question.id) : [];
   const rest = question ? state.posts.filter((post) => post.questionId !== question.id) : state.posts;
-  renderQuestion(question, answers);
+  renderQuestion(question, answers, wallEmpty);
 
   let html = '';
   rest.forEach((post, index) => {
@@ -421,7 +426,54 @@ function renderFeed() {
   if (state.hasMore) {
     html += `<div class="more-wrap"><button class="more-btn" data-more="1" type="button"${state.loadingMore ? ' disabled' : ''}>${state.loadingMore ? 'بنحمّل..' : 'هات المزيد'}</button></div>`;
   }
-  feed.innerHTML = html;
+  feed.innerHTML = wallEmpty ? emptyWallBlock() + html : html;
+  syncInstallBar();
+}
+
+// كام ساعة فاضلة لحد ٨ الصبح بتوقيت القاهرة — وقت ما الكلام بيختفي.
+function msToDawn() {
+  const now = new Date();
+  const cairo = new Date(now.toLocaleString('en-US', { timeZone: 'Africa/Cairo' }));
+  const target = new Date(cairo);
+  target.setHours(8, 0, 0, 0);
+  if (cairo >= target) target.setDate(target.getDate() + 1);
+  return target - cairo;
+}
+
+function dawnCountText() {
+  const left = Math.max(0, msToDawn());
+  const hours = Math.floor(left / 3600000);
+  const minutes = Math.floor((left % 3600000) / 60000);
+  if (hours === 0 && minutes < 2) return 'الكلام كله هيختفي بعد شوية';
+  if (hours === 0) return `فاضل ${minutes.toLocaleString('ar-EG')} دقيقة والكلام يختفي`;
+  if (minutes === 0) return `فاضل ${hours.toLocaleString('ar-EG')} ساعة والكلام يختفي`;
+  return `فاضل ${hours.toLocaleString('ar-EG')} ساعة و${minutes.toLocaleString('ar-EG')} دقيقة والكلام يختفي`;
+}
+
+// الساحة وهي فاضية: بنشرح الفكرة ونفتح الكتابة، ومش بنسيب فراغ ميّت.
+function emptyWallBlock() {
+  return `<div class="empty-state">
+      <p class="empty-pitch">اكتب اللي جواك. مفيش اسم، مفيش حد هيعرف، والصبح بيمسحه لوحده.</p>
+      <button class="write-now" data-write-now="1" type="button">اكتب دلوقتي</button>
+      <p class="dawn-note"><span class="dawn-ico">🌙</span> <span id="dawnCount">${esc(dawnCountText())}</span></p>
+    </div>`;
+}
+
+function wallLooksEmpty() {
+  return !state.singleId && state.tab === 'wall' && !state.posts.length;
+}
+
+// شريط التثبيت بيختفي والساحة فاضية — الزائر الجديد عنده حاجة واحدة يعملها.
+function syncInstallBar() {
+  const bar = $('installBar');
+  if (!bar) return;
+  const dismissed = Boolean(localStorage.getItem('install_dismissed'));
+  if (wallLooksEmpty() || dismissed || standalone()) { bar.classList.add('hidden'); return; }
+  if (installPrompt || isIOSSafari) bar.classList.remove('hidden');
+}
+
+function wallIsEmpty() {
+  return !state.singleId && state.tab === 'wall' && !state.posts.length && !state.loading;
 }
 
 function skeleton() {
@@ -545,12 +597,53 @@ function updateCount() {
   el.classList.toggle('warn', left <= 20);
 }
 
+// «اكتب دلوقتي»: بيفتح الكتابة للزائر كمان، من غير ما نطلب منه حساب الأول.
+function startWriting() {
+  if (!state.user) state.writingAsGuest = true;
+  $('composer').classList.remove('hidden');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  const input = $('postText');
+  setTimeout(() => { try { input.focus({ preventScroll: true }); } catch { input.focus(); } }, 250);
+}
+
+// الكلام اللي الزائر كتبه قبل ما يعمل حساب: بيتنشر أول ما يدخل.
+async function publishDraft() {
+  const text = state.draft;
+  state.draft = '';
+  $('draftHint')?.classList.add('hidden');
+  if (!text) return;
+  try {
+    await api('/api/posts', {
+      method: 'POST',
+      payload: { action: 'create', text, emoji: state.emoji, phase: phaseFor(cairoNow().hour) },
+    });
+    $('postText').value = '';
+    updateCount();
+    await loadPosts();
+    await refreshMe();
+    await loadMyPosts();
+    toast('اتنشر كلامك');
+  } catch (err) {
+    state.draft = text;
+    $('postText').value = text;
+    updateCount();
+    toast(err.message);
+  }
+}
+
 async function createPost(event) {
   event.preventDefault();
   const input = $('postText');
   const text = input.value.trim();
   if (!text) return;
-  if (!state.user) { openLogin(); return; }
+  if (!state.user) {
+    // بنسيب كلامه زي ما هو ونطلب الحساب بعد الكتابة، مش قبلها.
+    state.draft = text;
+    state.writingAsGuest = true;
+    $('draftHint')?.classList.remove('hidden');
+    openLogin();
+    return;
+  }
   input.value = '';
   updateCount();
   try {
@@ -1172,7 +1265,7 @@ function showIosHint() {
   bar.querySelector('.install-txt').textContent = 'اضغط زر المشاركة تحت ← إضافة إلى الشاشة الرئيسية';
   $('installBtn').classList.add('hidden');
   bar.classList.add('ios');
-  bar.classList.remove('hidden');
+  syncInstallBar();
 }
 
 function setupInstall() {
@@ -1180,8 +1273,7 @@ function setupInstall() {
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
     installPrompt = event;
-    if (localStorage.getItem('install_dismissed')) return;
-    $('installBar').classList.remove('hidden');
+    syncInstallBar();
   });
   window.addEventListener('appinstalled', () => {
     installPrompt = null;
@@ -1212,7 +1304,7 @@ function switchTab(tab) {
     else button.removeAttribute('aria-current');
   });
   $('feed').classList.toggle('hidden', tab !== 'wall');
-  $('composer').classList.toggle('hidden', tab !== 'wall' || !state.user || Boolean(state.singleId));
+  $('composer').classList.toggle('hidden', tab !== 'wall' || (!state.user && !state.writingAsGuest) || Boolean(state.singleId));
   $('guestBar').classList.toggle('hidden', tab !== 'wall' || Boolean(state.user) || Boolean(state.singleId));
   $('adTop').classList.toggle('hidden', tab !== 'wall' || !state.ads.top_feed);
   $('questionBox').classList.toggle('hidden', tab !== 'wall' || !state.question);
@@ -1240,7 +1332,8 @@ function bindEvents() {
   document.addEventListener('click', async (event) => {
     const target = event.target.closest('button');
     if (!target) return;
-    if (target.dataset.react) await react(target.dataset.post, target.dataset.react);
+    if (target.dataset.writeNow) startWriting();
+    else if (target.dataset.react) await react(target.dataset.post, target.dataset.react);
     else if (target.dataset.report) openReport(target.dataset.report);
     else if (target.dataset.delete) askDelete(target.dataset.delete);
     else if (target.dataset.confirm) await removePost(target.dataset.confirm);
@@ -1353,7 +1446,7 @@ async function refreshAll() {
   }
   if (state.user) closeLogin();
   $('guestBar').classList.toggle('hidden', Boolean(state.user) || state.tab !== 'wall' || Boolean(state.singleId));
-  $('composer').classList.toggle('hidden', !state.user || state.tab !== 'wall' || Boolean(state.singleId));
+  $('composer').classList.toggle('hidden', (!state.user && !state.writingAsGuest) || state.tab !== 'wall' || Boolean(state.singleId));
   $('adminTab').classList.toggle('hidden', state.user?.role !== 'admin');
   $('whoBtn').classList.toggle('hidden', !state.user);
   if (state.user) $('whoBtn').textContent = `${state.user.emoji} ${state.user.username}`;
