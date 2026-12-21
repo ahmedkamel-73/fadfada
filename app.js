@@ -452,9 +452,11 @@ function dawnCountText() {
 
 // الساحة وهي فاضية: بنشرح الفكرة ونفتح الكتابة، ومش بنسيب فراغ ميّت.
 function emptyWallBlock() {
+  // الزرار للزوار بس — المسجل عنده خانة الكتابة فوق أصلاً.
+  const writeBtn = state.user ? '' : '<button class="write-now" data-write-now="1" type="button">اكتب دلوقتي</button>';
   return `<div class="empty-state">
       <p class="empty-pitch">اكتب اللي جواك. مفيش اسم، مفيش حد هيعرف، والصبح بيمسحه لوحده.</p>
-      <button class="write-now" data-write-now="1" type="button">اكتب دلوقتي</button>
+      ${writeBtn}
       <p class="dawn-note"><span class="dawn-ico">🌙</span> <span id="dawnCount">${esc(dawnCountText())}</span></p>
     </div>`;
 }
