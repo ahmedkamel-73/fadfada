@@ -81,6 +81,7 @@ function publicPost(row, viewer, replies = []) {
     isSehhar: Boolean(row.is_sehhar),
     expiresAt: row.expires_at || null,
     questionId: row.question_id || null,
+    hidden: Boolean(row.hidden),
     replies,
     adsSafe: Boolean(row.ads_safe),
     rank: { title: rank.title, badge: rank.badge },
@@ -107,6 +108,9 @@ export async function onRequest({ request, env }) {
             WHERE p.id = ?1`,
         ).bind(wanted).first();
         if (!row) return fail('البوست مش موجود', 404);
+        if (row.hidden && !(viewer && (row.author_id === viewer.id || viewer.role === 'admin'))) {
+          return fail('البوست مش موجود', 404);
+        }
         if (row.expires_at && row.expires_at <= Date.now()) {
           return json({ error: 'الكلام ده اختفى مع الفجر', expired: true }, 410);
         }
@@ -136,15 +140,17 @@ export async function onRequest({ request, env }) {
           `SELECT p.*, u.points AS author_points
              FROM posts p LEFT JOIN users u ON u.id = p.author_id
             WHERE (p.expires_at IS NULL OR p.expires_at > ?4)
+              AND (p.hidden = 0 OR p.author_id = ?5)
               AND (p.timestamp < ?1 OR (p.timestamp = ?1 AND p.id < ?2))
             ORDER BY p.timestamp DESC, p.id DESC LIMIT ?3`,
-        ).bind(cursor.timestamp, cursor.id, limit + 1, Date.now()).all()
+        ).bind(cursor.timestamp, cursor.id, limit + 1, Date.now(), viewer?.id || '').all()
         : await env.DB.prepare(
           `SELECT p.*, u.points AS author_points
              FROM posts p LEFT JOIN users u ON u.id = p.author_id
-            WHERE p.expires_at IS NULL OR p.expires_at > ?2
+            WHERE (p.expires_at IS NULL OR p.expires_at > ?2)
+              AND (p.hidden = 0 OR p.author_id = ?3)
             ORDER BY p.timestamp DESC, p.id DESC LIMIT ?1`,
-        ).bind(limit + 1, Date.now()).all();
+        ).bind(limit + 1, Date.now(), viewer?.id || '').all();
 
       const list = rows.results || [];
       const hasMore = list.length > limit;

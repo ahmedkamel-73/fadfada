@@ -78,13 +78,13 @@ export async function onRequest({ request, env, params }) {
   let post = null;
   try {
     post = await env.DB.prepare(
-      'SELECT text, author, timestamp, expires_at FROM posts WHERE id = ?1',
+      'SELECT text, author, timestamp, expires_at, hidden FROM posts WHERE id = ?1',
     ).bind(id).first();
   } catch {
     post = null;
   }
 
-  if (!post) {
+  if (!post || post.hidden) {
     return new Response(missingPage(), {
       status: 404,
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },

@@ -325,6 +325,37 @@ check('تفاعل الحساب الممسوح اتشال من البوستات',
 const usersAfter = await call('/api/admin?section=users', { token: adminToken });
 check('الحساب الممسوح مش في القايمة', !(usersAfter.data.users || []).some((user) => user.id === regE.data.user.id));
 
+console.log('— إدارة البوستات');
+const postsList = await call('/api/admin?section=posts', { token: adminToken });
+check('قايمة البوستات بترجع النص والعدّادات', Array.isArray(postsList.data.posts) && postsList.data.posts.every((post) => typeof post.likes === 'number' && typeof post.replies === 'number'));
+const postSearch = await call(`/api/admin?section=posts&q=${encodeURIComponent('بوست النهار')}`, { token: adminToken });
+check('البحث في البوستات بيشتغل', postSearch.data.posts.length >= 1 && postSearch.data.posts.every((post) => post.text.includes('بوست النهار') || post.author.includes('بوست النهار')));
+
+const hideTarget = dayPost.data.post.id;
+const hidden = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'hidePost', postId: hideTarget } });
+check('الإخفاء بينجح', hidden.status === 200 && hidden.data.hidden === true);
+const feedPublic = await call('/api/posts?limit=50');
+check('البوست المخفي مش في الساحة العامة', !feedPublic.data.posts.some((post) => post.id === hideTarget));
+const feedOwner = await call('/api/posts?limit=50', { token: tokenA });
+const hiddenForOwner = feedOwner.data.posts.find((post) => post.id === hideTarget);
+check('صاحب البوست لسه شايفه', Boolean(hiddenForOwner) && hiddenForOwner.hidden === true);
+const mineStill = await call('/api/posts?mine=1', { token: tokenA });
+check('ولسه في خواطري', mineStill.data.posts.some((post) => post.id === hideTarget));
+const pageHidden = await fetch(`${BASE}/p/` + hideTarget);
+check('صفحته بترجع 404 للعامة', pageHidden.status === 404);
+const singleHidden = await call(`/api/posts?id=${hideTarget}`, { token: tokenA });
+check('الـ API بيرجعها لصاحبها', singleHidden.status === 200 && singleHidden.data.post?.id === hideTarget);
+
+const unhidden = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'unhidePost', postId: hideTarget } });
+check('رجّعه للساحة بينجح', unhidden.status === 200 && unhidden.data.hidden === false);
+const feedBack = await call('/api/posts?limit=50');
+check('البوست رجع يظهر للكل', feedBack.data.posts.some((post) => post.id === hideTarget));
+
+const repliesAdmin = await call(`/api/admin?section=replies&postId=${hideTarget}`, { token: adminToken });
+check('الأدمن يشوف ردود البوست', repliesAdmin.status === 200 && Array.isArray(repliesAdmin.data.replies));
+const userPostsSection = await call('/api/admin?section=posts', { token: tokenB });
+check('مستخدم عادي ممنوع من قسم البوستات', userPostsSection.status === 403);
+
 console.log('— الحذف');
 const delOther = await call('/api/posts', { method: 'POST', token: tokenB, payload: { action: 'delete', postId } });
 check('متقدرش تمسح بوست غيرك', delOther.status === 403);

@@ -36,6 +36,45 @@ export async function onRequest({ request, env }) {
         });
       }
 
+      // قسم البوستات: بحث في النص أو اسم الكاتب، ومع كل بوست عدّاداته وحالته.
+      if (wanted === 'posts') {
+        const q = cleanText(new URL(request.url).searchParams.get('q'), 60);
+        const rows = await env.DB.prepare(
+          `SELECT p.id, p.author, p.text, p.timestamp, p.likes, p.hearts, p.coffees, p.ads_safe, p.hidden, p.expires_at,
+                  (SELECT COUNT(*) FROM replies r WHERE r.post_id = p.id) AS replies
+             FROM posts p
+            WHERE ?1 = '' OR p.text LIKE '%' || ?1 || '%' OR p.author LIKE '%' || ?1 || '%'
+            ORDER BY p.timestamp DESC LIMIT 100`,
+        ).bind(q).all();
+        return json({
+          posts: (rows.results || []).map((row) => ({
+            id: row.id,
+            author: row.author,
+            text: row.text,
+            timestamp: row.timestamp,
+            likes: row.likes || 0,
+            hearts: row.hearts || 0,
+            coffees: row.coffees || 0,
+            replies: row.replies,
+            adsSafe: Boolean(row.ads_safe),
+            hidden: Boolean(row.hidden),
+            expiresAt: row.expires_at || null,
+          })),
+        });
+      }
+
+      // ردود بوست واحد، للأدمن.
+      if (wanted === 'replies') {
+        const postId = cleanText(new URL(request.url).searchParams.get('postId'), 64);
+        if (!postId) return fail('البوست مطلوب');
+        const rows = await env.DB.prepare(
+          'SELECT id, author, emoji, text, created_at FROM replies WHERE post_id = ?1 ORDER BY created_at ASC',
+        ).bind(postId).all();
+        return json({ replies: (rows.results || []).map((row) => ({
+          id: row.id, author: row.author, emoji: row.emoji, text: row.text, createdAt: row.created_at,
+        })) });
+      }
+
       // عدّاد صغير بس: التطبيق بيسأل عليه كل دقيقة عشان يشوف في بلاغ جديد ولا لأ.
       if (new URL(request.url).searchParams.get('badge') === '1') {
         const unseenOnly = await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE seen_at IS NULL').first();
@@ -154,6 +193,12 @@ export async function onRequest({ request, env }) {
     const postId = cleanText(data.postId, 64);
     if (!postId) return fail('البوست مطلوب');
 
+    // إخفاء: البوست مبيظهرش في الساحة، بس بيفضل موجود وصاحبه يشوفه.
+    if (action === 'hidePost' || action === 'unhidePost') {
+      await env.DB.prepare('UPDATE posts SET hidden = ?1, hidden_at = ?2 WHERE id = ?3')
+        .bind(action === 'hidePost' ? 1 : 0, action === 'hidePost' ? Date.now() : null, postId).run();
+      return json({ ok: true, hidden: action === 'hidePost' });
+    }
     if (action === 'restoreAds') {
       await env.DB.prepare('UPDATE posts SET ads_safe = 1 WHERE id = ?1').bind(postId).run();
       return json({ ok: true });

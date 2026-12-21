@@ -288,3 +288,8 @@ textarea { width: 100%; min-height: 70px; border-radius: 14px; border: 1px solid
 .tag { display: inline-block; font-size: 9px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(127,127,127,.18); margin-inline-start: 6px; vertical-align: 1px; }
 .tag.danger { background: rgba(221,51,51,.15); color: #d33; }
 .mini.danger { color: #d33; border-color: rgba(221,51,51,.35); }
+
+/* ---------- قسم البوستات ---------- */
+.post-row { flex-wrap: wrap; }
+.post-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.post-replies { width: 100%; display: grid; gap: 6px; margin-top: 8px; }

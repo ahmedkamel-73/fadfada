@@ -40,7 +40,7 @@ const state = {
   singleId: null, single: null, singleMissing: false, singleExpired: false,
   cursor: null, hasMore: false, loading: true, loadingMore: false,
   pendingPosts: [], question: null,
-  adminSection: 'users', adminQuery: '',
+  adminSection: 'users', adminQuery: '', adminPostQuery: '',
 };
 
 // لينك البوست الواحد: /p/{id}
@@ -355,9 +355,10 @@ function patchReactions(post) {
 // سؤال الليلة: بيتحط فوق الساحة، والبوسطات اللي بترد عليه بتظهر تحته في مكان بارز.
 function renderQuestion(question, answers) {
   const box = $('questionBox');
-  if (!question) {
+  // الكارت بتاع السؤال بيخص الساحة بس — مش يظهر فوق لوحة الإدارة.
+  if (!question || state.tab !== 'wall' || state.singleId) {
     box.classList.add('hidden');
-    box.innerHTML = '';
+    if (!question) box.innerHTML = '';
     return;
   }
   box.innerHTML = `<div class="q-head">
@@ -800,6 +801,7 @@ let searchTimer = null;
 const ADMIN_SECTIONS = [
   { key: 'overview', label: 'نظرة عامة' },
   { key: 'users', label: 'المستخدمين' },
+  { key: 'posts', label: 'البوستات' },
   { key: 'reports', label: 'البلاغات' },
   { key: 'questions', label: 'الأسئلة' },
   { key: 'ads', label: 'الإعلانات' },
@@ -848,6 +850,36 @@ function adminUsersCard(users, query) {
     </div>`;
 }
 
+// البوستات: الإخفاء حاجة والمسح حاجة تانية — والكلام مكتوب على الزرار نفسه.
+function adminPostsCard(posts, query) {
+  const list = posts || [];
+  return `<div class="card">
+      <h3>البوستات (${esc(arabicDigits(list.length))})</h3>
+      <input id="postSearch" class="search" placeholder="دوّر في النص أو اسم الكاتب" value="${esc(query || '')}" autocomplete="off">
+      <div class="list">${list.length ? list.map((post) => {
+        const when = new Date(post.timestamp).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        return `<div class="row post-row">
+          <div class="grow">
+            <div class="txt">${esc(post.text)}</div>
+            <div class="small">${esc(post.author)} • ${esc(when)} • ${esc(arabicDigits(post.likes))} إعجاب • ${esc(arabicDigits(post.hearts))} قلب • ${esc(arabicDigits(post.coffees))} قهوة • ${esc(arabicDigits(post.replies))} رد</div>
+            <div class="post-tags">
+              ${post.hidden ? '<span class="tag danger">مخفي من الساحة</span>' : ''}
+              ${post.adsSafe ? '' : '<span class="tag danger">متبلّغ عنه — من غير إعلانات</span>'}
+              ${post.expiresAt ? '<span class="tag">لمة السهرانين</span>' : ''}
+            </div>
+          </div>
+          <div class="user-actions">
+            <button class="mini" data-post-action="${post.hidden ? 'unhidePost' : 'hidePost'}" data-post-id="${esc(post.id)}" type="button">${post.hidden ? 'رجّعه للساحة' : 'اخفيه من الساحة'}</button>
+            ${post.adsSafe ? '' : `<button class="mini" data-post-action="restoreAds" data-post-id="${esc(post.id)}" type="button">رجّع الإعلانات</button>`}
+            <button class="mini" data-post-replies="${esc(post.id)}" type="button">شوف الردود</button>
+            <button class="mini danger" data-post-action="deletePost" data-post-id="${esc(post.id)}" type="button">امسح خالص</button>
+          </div>
+          <div class="post-replies hidden" id="replies-${esc(post.id)}"></div>
+        </div>`;
+      }).join('') : '<div class="small">مفيش بوستات بالبحث ده.</div>'}</div>
+    </div>`;
+}
+
 function adminReportsCard(data) {
   return `<div class="card">
       <h3>البلاغات (${esc(arabicDigits(data.reports.length))})${data.stats.newReports ? ` <span class="new-chip">${esc(arabicDigits(data.stats.newReports))} جديد</span>` : ''}</h3>
@@ -886,6 +918,48 @@ function adminAdsCard() {
           </div>
         </div>`).join('')}
     </div>`;
+}
+
+async function adminPostAction(action, postId) {
+  if (!postId) return;
+  if (action === 'deletePost') {
+    document.querySelectorAll('.confirm-row').forEach((row) => row.remove());
+    const row = document.querySelector(`[data-post-id="${postId}"]`)?.closest('.row');
+    if (!row) return;
+    const confirm = document.createElement('div');
+    confirm.className = 'confirm-row';
+    confirm.innerHTML = `<span>تمسح البوست خالص؟ مش هيرجع تاني.</span>
+      <button class="mini danger" data-confirm-post="1" data-post-id="${esc(postId)}" type="button">امسح خالص</button>
+      <button class="mini" data-cancel-post="1" type="button">إلغاء</button>`;
+    row.insertAdjacentElement('afterend', confirm);
+    return;
+  }
+  const messages = { hidePost: 'اتخفي من الساحة', unhidePost: 'رجع للساحة', restoreAds: 'رجعت الإعلانات' };
+  try {
+    await api('/api/admin', { method: 'POST', payload: { action, postId } });
+    toast(messages[action] || 'تم');
+    await renderAdmin();
+    await loadPosts();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function togglePostReplies(postId) {
+  const box = document.getElementById(`replies-${postId}`);
+  if (!box) return;
+  if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  box.textContent = 'بنحمّل..';
+  try {
+    const data = await api(`/api/admin?section=replies&postId=${encodeURIComponent(postId)}`);
+    const replies = data.replies || [];
+    box.innerHTML = replies.length
+      ? replies.map((reply) => `<div class="reply"><span class="reply-ava">${esc(reply.emoji || '✨')}</span><div class="reply-body"><b>${esc(reply.author)}</b> ${esc(reply.text)}</div></div>`).join('')
+      : '<div class="small">مفيش ردود على البوست ده.</div>';
+  } catch (err) {
+    box.textContent = err.message;
+  }
 }
 
 // الحظر والترقية فوريين، والمسح بيسأل جوّه الكارت الأول.
@@ -939,6 +1013,15 @@ async function renderAdmin() {
       toast(err.message);
     }
     body = adminStatsCard(data.stats) + adminUsersCard(users, state.adminQuery || '');
+  } else if (section === 'posts') {
+    let posts = [];
+    try {
+      const list = await api(`/api/admin?section=posts&q=${encodeURIComponent(state.adminPostQuery || '')}`);
+      posts = list.posts || [];
+    } catch (err) {
+      toast(err.message);
+    }
+    body = adminPostsCard(posts, state.adminPostQuery || '');
   } else if (section === 'reports') {
     body = adminReportsCard(data);
   } else if (section === 'questions') {
@@ -1065,7 +1148,18 @@ function bindEvents() {
       $('loginError').classList.add('hidden');
     }
     else if (target.dataset.share) sharePost(target.dataset.share);
-    else if (target.dataset.adminSection) {
+    else if (target.dataset.postAction) {
+      await adminPostAction(target.dataset.postAction, target.dataset.postId);
+    } else if (target.dataset.confirmPost) {
+      await api('/api/admin', { method: 'POST', payload: { action: 'deletePost', postId: target.dataset.postId } })
+        .then(() => { toast('اتمسح خالص'); return renderAdmin(); })
+        .catch((err) => toast(err.message));
+      await loadPosts();
+    } else if (target.dataset.cancelPost) {
+      target.closest('.confirm-row')?.remove();
+    } else if (target.dataset.postReplies) {
+      await togglePostReplies(target.dataset.postReplies);
+    } else if (target.dataset.adminSection) {
       state.adminSection = target.dataset.adminSection;
       state.adminQuery = '';
       await renderAdmin();
@@ -1143,12 +1237,14 @@ async function start() {
   });
   $('postText').addEventListener('input', updateCount);
   $('admin').addEventListener('input', (event) => {
-    if (event.target.id !== 'userSearch') return;
-    state.adminQuery = event.target.value.trim();
+    const id = event.target.id;
+    if (id !== 'userSearch' && id !== 'postSearch') return;
+    if (id === 'userSearch') state.adminQuery = event.target.value.trim();
+    else state.adminPostQuery = event.target.value.trim();
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       renderAdmin().then(() => {
-        const field = $('userSearch');
+        const field = $(id);
         if (field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); }
       });
     }, 350);

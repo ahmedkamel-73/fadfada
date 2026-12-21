@@ -36,7 +36,9 @@ CREATE TABLE IF NOT EXISTS posts (
   is_sehhar INTEGER DEFAULT 0,
   ads_safe INTEGER DEFAULT 1,
   expires_at INTEGER,
-  question_id TEXT
+  question_id TEXT,
+  hidden INTEGER DEFAULT 0,
+  hidden_at INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_posts_ts ON posts(timestamp DESC);
