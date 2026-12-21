@@ -156,9 +156,20 @@ const adminLogin = await call('/api/auth', { method: 'POST', payload: { action: 
 check('دخول الأدمن', adminLogin.status === 200 && adminLogin.data.user?.role === 'admin', JSON.stringify(adminLogin.data));
 const adminToken = adminLogin.data.token;
 
+const badgeBefore = await call('/api/admin?badge=1', { token: adminToken });
+check('عدّاد البلاغات الجديدة شغال', typeof badgeBefore.data.newReports === 'number' && badgeBefore.data.newReports > 0, JSON.stringify(badgeBefore.data));
+
 const stats = await call('/api/admin', { token: adminToken });
 check('اللوحة بتقرأ من الداتابيز', stats.status === 200 && stats.data.stats.posts > 0, JSON.stringify(stats.data.stats));
 check('البلاغات ظاهرة في اللوحة', (stats.data.reports || []).some((item) => item.postId === postId));
+
+const reportRow = (stats.data.reports || []).find((item) => item.postId === postId);
+check('البلاغ بيرجع بمعرّف وحالة «جديد»', Boolean(reportRow?.id) && reportRow?.seenAt === null, JSON.stringify(reportRow));
+const marked = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'seenReport', reportId: reportRow.id } });
+check('زر «تم» بيعلّم البلاغ مقروء', marked.status === 200 && typeof marked.data.newReports === 'number', JSON.stringify(marked.data));
+const statsAfter = await call('/api/admin', { token: adminToken });
+check('البلاغ بقى مقروء بعد «تم»', (statsAfter.data.reports || []).find((item) => item.postId === postId)?.seenAt > 0);
+check('مستخدم عادي ميقدرش يعلّم بلاغ', (await call('/api/admin', { method: 'POST', token: tokenB, payload: { action: 'seenReport', reportId: reportRow.id } })).status === 403);
 
 const restore = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'restoreAds', postId } });
 const afterRestore = await call('/api/posts');

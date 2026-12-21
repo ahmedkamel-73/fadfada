@@ -9,25 +9,34 @@ export async function onRequest({ request, env }) {
     await requireAdmin(request, env);
 
     if (request.method === 'GET') {
-      const [users, posts, flagged, reports, questions] = await Promise.all([
+      // عدّاد صغير بس: التطبيق بيسأل عليه كل دقيقة عشان يشوف في بلاغ جديد ولا لأ.
+      if (new URL(request.url).searchParams.get('badge') === '1') {
+        const unseenOnly = await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE seen_at IS NULL').first();
+        return json({ newReports: unseenOnly?.n || 0 });
+      }
+      const [users, posts, flagged, reports, questions, unseen] = await Promise.all([
         env.DB.prepare('SELECT COUNT(*) AS n FROM users').first(),
         env.DB.prepare('SELECT COUNT(*) AS n FROM posts').first(),
         env.DB.prepare('SELECT COUNT(*) AS n FROM posts WHERE ads_safe = 0').first(),
         env.DB.prepare(
-          `SELECT r.post_id, r.reason, r.created_at, p.text, p.author
+          `SELECT r.id, r.post_id, r.reason, r.created_at, r.seen_at, p.text, p.author
              FROM reports r LEFT JOIN posts p ON p.id = r.post_id
             ORDER BY r.created_at DESC LIMIT 50`,
         ).all(),
         env.DB.prepare('SELECT id, text FROM questions ORDER BY position, created_at').all(),
+        env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE seen_at IS NULL').first(),
       ]);
       return json({
         stats: {
           users: users?.n || 0,
           posts: posts?.n || 0,
           flagged: flagged?.n || 0,
+          newReports: unseen?.n || 0,
         },
         reports: (reports.results || []).map((row) => ({
+          id: row.id,
           postId: row.post_id,
+          seenAt: row.seen_at || null,
           reason: row.reason,
           at: row.created_at,
           text: row.text,
@@ -68,6 +77,21 @@ export async function onRequest({ request, env }) {
       }
       const fresh = (await env.DB.prepare('SELECT id, text FROM questions ORDER BY position, created_at').all()).results || [];
       return json({ ok: true, questions: fresh.map((row) => ({ id: row.id, text: row.text })) });
+    }
+
+    // البلاغ: «تم» بيعلّمه مقروء، عشان عدّاد «جديد» ينزل.
+    if (action === 'seenReport' || action === 'seenAll') {
+      const reportId = cleanText(data.reportId, 64);
+      if (action === 'seenReport') {
+        if (!reportId) return fail('البلاغ مطلوب');
+        await env.DB.prepare('UPDATE reports SET seen_at = ?1 WHERE id = ?2 AND seen_at IS NULL')
+          .bind(Date.now(), reportId).run();
+      } else {
+        await env.DB.prepare('UPDATE reports SET seen_at = ?1 WHERE seen_at IS NULL')
+          .bind(Date.now()).run();
+      }
+      const unseen = await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE seen_at IS NULL').first();
+      return json({ ok: true, newReports: unseen?.n || 0 });
     }
 
     const postId = cleanText(data.postId, 64);

@@ -497,6 +497,7 @@ async function autoRefresh() {
     state.pendingPosts = fresh;
     if (window.scrollY < 240) applyPending();
     else showNewPill(fresh.length);
+    if (state.user?.role === 'admin') refreshAdminBadge();
   } catch {
     /* الشبكة وقعت: نسكت لحد المرة الجاية */
   }
@@ -769,6 +770,30 @@ async function renderPeople() {
 }
 
 /* ---------- لوحة الأدمن ---------- */
+const arabicDigits = (value) => String(value).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+
+// عدّاد البلاغات الجديدة: بيبان على تاب «لوحة» نفسه عشان مفيش شغل يعدي من غير ما حد يشوفه.
+function setAdminBadge(count) {
+  const badge = $('adminBadge');
+  if (!badge) return;
+  if (!count) {
+    badge.classList.add('hidden');
+    badge.textContent = '';
+    return;
+  }
+  badge.textContent = arabicDigits(count);
+  badge.classList.remove('hidden');
+}
+
+async function refreshAdminBadge() {
+  if (state.user?.role !== 'admin') { setAdminBadge(0); return; }
+  try {
+    const data = await api('/api/admin?badge=1');
+    setAdminBadge(data.newReports || 0);
+  } catch {
+    /* مش مشكلة: العدّاد هيظهر مع أول فتح للوحة */
+  }
+}
 async function renderAdmin() {
   const panel = $('admin');
   if (state.user?.role !== 'admin') {
@@ -794,10 +819,11 @@ async function renderAdmin() {
       <p class="small">الأرقام دي من الداتابيز مباشرة.</p>
     </div>
     <div class="card">
-      <h3>البلاغات (${esc(data.reports.length)})</h3>
+      <h3>البلاغات (${esc(data.reports.length)})${data.stats.newReports ? ` <span class="new-chip">${esc(arabicDigits(data.stats.newReports))} جديد</span>` : ''}</h3>
       <div class="list">${data.reports.length ? data.reports.map((report) => (
-        `<div class="row"><div class="grow"><div class="txt">${esc(report.text || '(البوست اتمسح)')}</div>
+        `<div class="row${report.seenAt ? '' : ' fresh'}"><div class="grow"><div class="txt">${esc(report.text || '(البوست اتمسح)')}</div>
          <div class="small">${esc(report.author || '')} • ${esc(report.reason)}</div></div>
+         ${report.seenAt ? '' : `<button class="mini" data-seen-report="${esc(report.id)}">تم</button>`}
          <button class="mini" data-restore="${esc(report.postId)}">رجّع الإعلانات</button>
          <button class="mini" data-admin-delete="${esc(report.postId)}">امسح</button></div>`
       )).join('') : '<div class="small">مفيش بلاغات.</div>'}</div>
@@ -886,13 +912,14 @@ function switchTab(tab) {
   $('composer').classList.toggle('hidden', tab !== 'wall' || !state.user || Boolean(state.singleId));
   $('guestBar').classList.toggle('hidden', tab !== 'wall' || Boolean(state.user) || Boolean(state.singleId));
   $('adTop').classList.toggle('hidden', tab !== 'wall' || !state.ads.top_feed);
+  $('questionBox').classList.toggle('hidden', tab !== 'wall' || !state.question);
   $('mine').classList.toggle('hidden', tab !== 'mine');
   $('people').classList.toggle('hidden', tab !== 'people');
   $('admin').classList.toggle('hidden', tab !== 'admin');
   if (tab === 'mine') { renderMine(); loadMyPosts(); }
   if (tab !== 'wall') hideNewPill();
   if (tab === 'people') renderPeople();
-  if (tab === 'admin') renderAdmin();
+  if (tab === 'admin') { renderAdmin(); refreshAdminBadge(); }
 }
 
 /* ---------- تشغيل ---------- */
@@ -936,7 +963,11 @@ function bindEvents() {
       $('loginError').classList.add('hidden');
     }
     else if (target.dataset.share) sharePost(target.dataset.share);
-    else if (target.dataset.restore) {
+    else if (target.dataset.seenReport) {
+      await api('/api/admin', { method: 'POST', payload: { action: 'seenReport', reportId: target.dataset.seenReport } });
+      await renderAdmin();
+      await refreshAdminBadge();
+    } else if (target.dataset.restore) {
       await api('/api/admin', { method: 'POST', payload: { action: 'restoreAds', postId: target.dataset.restore } });
       await renderAdmin();
       toast('رجعت الإعلانات جنبه');
@@ -977,6 +1008,7 @@ async function refreshAll() {
   await loadPosts();
   if (state.user) await loadMyPosts(); else renderMine();
   if (state.tab === 'admin') renderAdmin();
+  refreshAdminBadge();
   if (state.tab === 'people') renderPeople();
 }
 
