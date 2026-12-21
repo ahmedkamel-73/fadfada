@@ -295,7 +295,7 @@ function refreshCard(postId) {
   card.outerHTML = postCard(post);
 }
 
-function postCard(post) {
+function postCard(post, withPageAd = false) {
   const counts = [
     ['like', 'heartOutline', post.likes, 'إعجاب'], ['heart', 'heart', post.hearts, 'قلب'], ['coffee', 'cup', post.coffees, 'قهوة'],
   ].map(([type, glyph, value, label]) => (
@@ -320,6 +320,7 @@ function postCard(post) {
       <div class="text">${esc(post.text)}</div>${expiry}
       <div class="actions">${counts}<button class="chip ghost" data-share="${esc(post.id)}" aria-label="شارك البوست">${icon('share')} مشاركة</button>${report}${remove}</div>
       <div class="felt${post.felt ? '' : ' hidden'}" data-felt="${esc(post.id)}">${esc(feltText(post.felt))}</div>
+      ${withPageAd ? adBlock('post_page') : ''}
       ${repliesBlock(post)}
     </div>
   </article>`;
@@ -390,7 +391,7 @@ function renderFeed() {
       return;
     }
     if (state.single) {
-      feed.innerHTML = `<a class="back-home" href="/">${icon('home')} الساحة</a>${postCard(state.single)}`;
+      feed.innerHTML = `<a class="back-home" href="/">${icon('home')} الساحة</a>${postCard(state.single, true)}`;
       return;
     }
     feed.innerHTML = '<div class="empty">بنحمّل البوست..</div>';
@@ -958,6 +959,7 @@ const AD_SLOTS = [
   { key: 'top_feed', label: 'فوق الساحة' },
   { key: 'feed_every_5', label: 'وسط الساحة (كل ٥ بوستات)' },
   { key: 'login_banner', label: 'شاشة الدخول' },
+  { key: 'post_page', label: 'صفحة البوست الواحد (تحت البوست وفوق الردود)' },
 ];
 
 function adminAdsCard() {
@@ -980,7 +982,7 @@ function adminAdsCard() {
           </div>
         </div>`;
       }).join('')}
-      <p class="small">ملاحظة: في الكود ثلاث مساحات بس دلوقتي (فوق الساحة، وسط الساحة، شاشة الدخول).</p>
+      <p class="small">مساحة «صفحة البوست الواحد» بتظهر لكل اللي بيفتحوا لينك المشاركة، مسجلين وزوار.</p>
     </div>`;
 }
 
@@ -1109,6 +1111,45 @@ async function renderAdmin() {
   }
 
   panel.innerHTML = adminNav(section) + body;
+}
+
+/* ---------- النسخة الجديدة ---------- */
+// بنعرض شريط صغير بس، ومبنعملش reload لوحدنا — ممكن يكون حد بيكتب خاطرة دلوقتي.
+function watchForUpdates() {
+  if (!('serviceWorker' in navigator)) return;
+  const bar = $('updateBar');
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let offered = false;
+
+  const offer = () => {
+    if (!hadController || offered) return;
+    offered = true;
+    bar.classList.remove('hidden');
+    document.body.classList.add('update-open');
+  };
+
+  navigator.serviceWorker.addEventListener('controllerchange', offer);
+
+  navigator.serviceWorker.register('/sw.js').then((registration) => {
+    registration.addEventListener('updatefound', () => {
+      const fresh = registration.installing;
+      if (!fresh) return;
+      fresh.addEventListener('statechange', () => {
+        if (fresh.state === 'activated') offer();
+      });
+    });
+    // بنسأل عن نسخة جديدة كل ١٥ دقيقة، وعند رجوع التطبيق للشاشة.
+    setInterval(() => registration.update().catch(() => {}), 15 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') registration.update().catch(() => {});
+    });
+  }).catch(() => {});
+
+  $('updateNow').addEventListener('click', () => location.reload());
+  $('updateLater').addEventListener('click', () => {
+    bar.classList.add('hidden');
+    document.body.classList.remove('update-open');
+  });
 }
 
 /* ---------- التثبيت على الشاشة ---------- */
@@ -1361,9 +1402,7 @@ async function start() {
     }
   });
   await refreshAll();
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
-  }
+  watchForUpdates();
 }
 
 start();

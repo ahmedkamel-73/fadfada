@@ -307,3 +307,13 @@ textarea { width: 100%; min-height: 70px; border-radius: 14px; border: 1px solid
 .chart-label { font-size: 9px; opacity: .6; }
 .chart-legend { display: flex; gap: 12px; margin-top: 8px; font-size: 10px; opacity: .7; flex-wrap: wrap; }
 .chart-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-inline-end: 4px; }
+
+/* ---------- شريط النسخة الجديدة ---------- */
+.update-bar { position: fixed; inset-inline: 0; top: 0; z-index: 60; display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; font-size: 12px; font-weight: 600; color: #FFF8E7; background: #0F172A;
+  box-shadow: 0 4px 16px rgba(15,23,42,.25); }
+.update-bar span { flex: 1; }
+.update-bar button { border: 0; border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 700;
+  font-family: inherit; background: #FFD38A; color: #0F172A; cursor: pointer; }
+.update-bar .update-x { background: transparent; color: #FFF8E7; font-size: 16px; padding: 0 6px; }
+body.update-open { padding-top: 44px; }

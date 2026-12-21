@@ -1,7 +1,7 @@
 import { body, cleanText, fail, json, preflight } from '../_lib/http.js';
 import { AuthError, requireAdmin } from '../_lib/auth.js';
 
-const SLOTS = ['top_feed', 'feed_every_5', 'login_banner'];
+const SLOTS = ['top_feed', 'feed_every_5', 'login_banner', 'post_page'];
 
 export async function onRequest({ request, env }) {
   const early = preflight(request);

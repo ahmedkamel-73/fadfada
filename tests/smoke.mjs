@@ -422,6 +422,21 @@ for (let i = 0; i < 6; i += 1) {
 }
 check('بعد ٥ بوستات في ١٠ دقايق بيترفض', lastStatus === 429, `آخر حالة ${lastStatus}`);
 
+console.log('— إعلان صفحة البوست الواحد');
+const postPageAd = '<div id="ad-post-page">إعلان تجربة</div>';
+const savePageAd = await call('/api/ads', { method: 'POST', token: adminToken, payload: { slot: 'post_page', html: postPageAd, enabled: true } });
+check('حفظ إعلان صفحة البوست', savePageAd.status === 200, JSON.stringify(savePageAd.data));
+const guestAds = await call('/api/ads');
+check('الزائر الغريب (من غير توكن) بيشوف إعلان صفحة البوست', String(guestAds.data.slots?.post_page || '').includes('ad-post-page'), JSON.stringify(guestAds.data.slots));
+const badSlot = await call('/api/ads', { method: 'POST', token: adminToken, payload: { slot: 'nope', html: 'x', enabled: true } });
+check('مساحة إعلان غلط مرفوضة', badSlot.status === 400);
+const offPageAd = await call('/api/ads', { method: 'POST', token: adminToken, payload: { slot: 'post_page', html: postPageAd, enabled: false } });
+check('إيقاف إعلان صفحة البوست بينجح', offPageAd.status === 200);
+const guestAdsOff = await call('/api/ads');
+check('الإيقاف بيخلي الكود متشغّلش للزوار', !guestAdsOff.data.slots?.post_page, JSON.stringify(guestAdsOff.data.slots));
+const keepCode = await DB.prepare('SELECT html FROM ads WHERE slot = ?1').bind('post_page').first();
+check('الإيقاف بيسيب الكود محفوظ', String(keepCode?.html || '').includes('ad-post-page'));
+
 console.log('— كاش الـ service worker');
 {
   const { readFile } = await import('node:fs/promises');
