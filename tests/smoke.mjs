@@ -239,6 +239,10 @@ const qSection = await call('/api/admin?section=questions', { token: adminToken 
 check('قسم الأسئلة بيرجع القايمة', qSection.status === 200 && Array.isArray(qSection.data.questions) && qSection.data.questions.length > 0);
 check('قسم الأسئلة بيقول سؤال الليلة', Boolean(qSection.data.tonight?.id && qSection.data.tonight?.text), JSON.stringify(qSection.data.tonight));
 check('سؤال الليلة موجود في القايمة', qSection.data.questions.some((row) => row.id === qSection.data.tonight?.id));
+const seedCount = await DB.prepare("SELECT COUNT(*) AS n FROM questions WHERE id LIKE 'q-%'").first();
+check('قايمة الأسئلة الأصلية ٣٧ سؤال', seedCount?.n === 37, String(seedCount?.n));
+const allTexts = qSection.data.questions.map((row) => row.text.trim());
+check('مفيش سؤال مكرر في القايمة', new Set(allTexts).size === allTexts.length, `${new Set(allTexts).size} من ${allTexts.length}`);
 const qSearch = await call(`/api/admin?section=questions&q=${encodeURIComponent('مبسوط')}`, { token: adminToken });
 check('البحث في الأسئلة بيشتغل', qSearch.status === 200 && qSearch.data.questions.length >= 1 && qSearch.data.questions.length < qSection.data.questions.length, JSON.stringify(qSearch.data.questions.length));
 const addedQuestion = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'addQuestion', text: `سؤال إضافة ${run}` } });
