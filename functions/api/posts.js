@@ -3,6 +3,7 @@ import { AuthError, currentUser, requireUser } from '../_lib/auth.js';
 import { isHighlighted, rankFor } from '../_lib/rank.js';
 import { nextCairoMorning } from '../_lib/time.js';
 import { currentQuestion } from '../_lib/questions.js';
+import { publicReply } from './replies.js';
 
 const POINTS = { like: 1, heart: 2, coffee: 5 };
 const PAGE_SIZE = 20;
@@ -35,7 +36,30 @@ function feltCount(row) {
   return people.size;
 }
 
-function publicPost(row, viewer) {
+// ردود الصفحة كلها بضربة واحدة، مش استعلام لكل بوست.
+async function repliesFor(env, rows, viewer) {
+  const map = new Map();
+  if (!rows.length) return map;
+  const ids = rows.map((row) => row.id);
+  const marks = ids.map((_, index) => `?${index + 1}`).join(',');
+  let result = { results: [] };
+  try {
+    result = await env.DB.prepare(
+      `SELECT * FROM replies WHERE post_id IN (${marks}) ORDER BY created_at ASC`,
+    ).bind(...ids).all();
+  } catch {
+    result = { results: [] };
+  }
+  const owners = new Map(rows.map((row) => [row.id, row]));
+  for (const reply of result.results || []) {
+    const post = owners.get(reply.post_id);
+    if (!map.has(reply.post_id)) map.set(reply.post_id, []);
+    map.get(reply.post_id).push(publicReply(reply, viewer, post));
+  }
+  return map;
+}
+
+function publicPost(row, viewer, replies = []) {
   const mine = {};
   for (const [type, field] of Object.entries(FIELDS)) {
     let list = [];
@@ -57,6 +81,7 @@ function publicPost(row, viewer) {
     isSehhar: Boolean(row.is_sehhar),
     expiresAt: row.expires_at || null,
     questionId: row.question_id || null,
+    replies,
     adsSafe: Boolean(row.ads_safe),
     rank: { title: rank.title, badge: rank.badge },
     highlighted: isHighlighted(row.author_points),
@@ -82,7 +107,8 @@ export async function onRequest({ request, env }) {
             WHERE p.id = ?1 AND (p.expires_at IS NULL OR p.expires_at > ?2)`,
         ).bind(wanted, Date.now()).first();
         if (!row) return fail('البوست مش موجود', 404);
-        return json({ post: publicPost(row, viewer) });
+        const single = await repliesFor(env, [row], viewer);
+        return json({ post: publicPost(row, viewer, single.get(row.id) || []) });
       }
       // خواطري: بوستات المستخدم نفسه. بتخصه، فبتتجاب كلها من غير ترقيم.
       if (url.searchParams.get('mine') === '1') {
@@ -93,7 +119,9 @@ export async function onRequest({ request, env }) {
             WHERE p.author_id = ?1 AND (p.expires_at IS NULL OR p.expires_at > ?2)
             ORDER BY p.timestamp DESC, p.id DESC LIMIT 200`,
         ).bind(viewer.id, Date.now()).all();
-        return json({ posts: (own.results || []).map((row) => publicPost(row, viewer)) });
+        const ownRows = own.results || [];
+        const ownReplies = await repliesFor(env, ownRows, viewer);
+        return json({ posts: ownRows.map((row) => publicPost(row, viewer, ownReplies.get(row.id) || [])) });
       }
 
       // الساحة صفحة صفحة: الصفحة الأولى ٢٠ بوست، والباقي بمؤشر (cursor) بدل الأرقام.
@@ -119,8 +147,9 @@ export async function onRequest({ request, env }) {
       const hasMore = list.length > limit;
       const page = hasMore ? list.slice(0, limit) : list;
       const last = page[page.length - 1];
+      const pageReplies = await repliesFor(env, page, viewer);
       return json({
-        posts: page.map((row) => publicPost(row, viewer)),
+        posts: page.map((row) => publicPost(row, viewer, pageReplies.get(row.id) || [])),
         question: await currentQuestion(env),
         hasMore,
         nextCursor: hasMore && last ? `${last.timestamp}_${last.id}` : null,

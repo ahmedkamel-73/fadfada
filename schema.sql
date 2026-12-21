@@ -57,6 +57,20 @@ CREATE TABLE IF NOT EXISTS ads (
   updated_at INTEGER
 );
 
+-- رد واحد قصير على كل بوست. مفيش رد على رد.
+CREATE TABLE IF NOT EXISTS replies (
+  id TEXT PRIMARY KEY,
+  post_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  author TEXT NOT NULL,
+  emoji TEXT,
+  text TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE(post_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_replies_post ON replies(post_id);
+
 -- أسئلة الليلة: شخصية وعاطفية، مفيش سياسة ولا دين ولا رأي في حد.
 CREATE TABLE IF NOT EXISTS questions (
   id TEXT PRIMARY KEY,

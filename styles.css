@@ -249,3 +249,13 @@ textarea { width: 100%; min-height: 70px; border-radius: 14px; border: 1px solid
 .q-text { margin-top: 6px; font-size: 17px; font-weight: 700; line-height: 1.7; }
 .q-answers { display: grid; gap: 12px; }
 .q-empty { padding: 14px; text-align: center; font-size: 12px; opacity: .6; }
+
+/* ---------- رد واحد قصير ---------- */
+.replies { margin-top: 10px; display: grid; gap: 6px; }
+.reply { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 14px; background: rgba(127,127,127,.09); font-size: 12px; line-height: 1.6; }
+.reply-ava { flex: none; }
+.reply-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.reply-body b { font-weight: 700; margin-inline-end: 4px; }
+.reply-form { display: flex; gap: 6px; align-items: center; }
+.reply-form input { flex: 1; min-width: 0; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 12px; outline: none; min-height: 36px; }
+.reply-form .mini { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; }

@@ -38,6 +38,7 @@ const routes = {
   '/api/admin': '../functions/api/admin.js',
   '/api/ads': '../functions/api/ads.js',
   '/api/question': '../functions/api/question.js',
+  '/api/replies': '../functions/api/replies.js',
 };
 
 const secret = await loadSecret();

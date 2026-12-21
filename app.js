@@ -263,6 +263,35 @@ function tickExpiry() {
   }
 }
 
+// رد واحد قصير على كل بوست: مفيش رد على رد، ومفيش محادثة.
+function repliesBlock(post) {
+  const replies = post.replies || [];
+  const mine = replies.find((reply) => reply.isMine);
+  const canWrite = state.user && !mine;
+  const items = replies.map((reply) => `<div class="reply">
+      <span class="reply-ava">${esc(reply.emoji || '✨')}</span>
+      <div class="reply-body"><b>${esc(reply.author)}</b> ${esc(reply.text)}</div>
+      ${reply.canDelete ? `<button class="mini" data-del-reply="${esc(reply.id)}" data-reply-post="${esc(post.id)}" aria-label="امسح الرد" type="button">${icon('trash')}</button>` : ''}
+    </div>`).join('');
+  const form = canWrite
+    ? `<div class="reply-form">
+        <input id="reply-${esc(post.id)}" maxlength="60" placeholder="رد واحد بس، ٦٠ حرف" aria-label="ردك">
+        <button class="mini" data-send-reply="${esc(post.id)}" type="button">${icon('send')}</button>
+      </div>`
+    : '';
+  if (!items && !form) return '';
+  return `<div class="replies" data-replies="${esc(post.id)}">${items}${form}</div>`;
+}
+
+function refreshCard(postId) {
+  const post = state.posts.find((item) => item.id === postId)
+    || state.myPosts.find((item) => item.id === postId)
+    || (state.single && state.single.id === postId ? state.single : null);
+  const card = document.querySelector(`[data-post-id="${postId}"]`);
+  if (!post || !card) return;
+  card.outerHTML = postCard(post);
+}
+
 function postCard(post) {
   const counts = [
     ['like', 'heartOutline', post.likes, 'إعجاب'], ['heart', 'heart', post.hearts, 'قلب'], ['coffee', 'cup', post.coffees, 'قهوة'],
@@ -288,6 +317,7 @@ function postCard(post) {
       <div class="text">${esc(post.text)}</div>${expiry}
       <div class="actions">${counts}<button class="chip ghost" data-share="${esc(post.id)}" aria-label="شارك البوست">${icon('share')} مشاركة</button>${report}${remove}</div>
       <div class="felt${post.felt ? '' : ' hidden'}" data-felt="${esc(post.id)}">${esc(feltText(post.felt))}</div>
+      ${repliesBlock(post)}
     </div>
   </article>`;
 }
@@ -594,6 +624,38 @@ async function removePost(postId) {
   }
 }
 
+async function sendReply(postId) {
+  const input = document.getElementById(`reply-${postId}`);
+  const text = (input?.value || '').trim();
+  if (!text) return;
+  if (!state.user) { openLogin(); return; }
+  try {
+    const data = await api('/api/replies', { method: 'POST', payload: { action: 'create', postId, text } });
+    const post = state.posts.find((item) => item.id === postId) || state.myPosts.find((item) => item.id === postId);
+    if (post) {
+      post.replies = [...(post.replies || []), data.reply];
+      refreshCard(postId);
+    }
+    toast('ردك اتحفظ');
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function deleteReply(replyId, postId) {
+  try {
+    await api('/api/replies', { method: 'POST', payload: { action: 'delete', replyId } });
+    const post = state.posts.find((item) => item.id === postId) || state.myPosts.find((item) => item.id === postId);
+    if (post) {
+      post.replies = (post.replies || []).filter((reply) => reply.id !== replyId);
+      refreshCard(postId);
+    }
+    toast('الرد اتمسح');
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
 async function sharePost(postId) {
   const post = state.posts.find((item) => item.id === postId);
   const url = `${location.origin}/p/${encodeURIComponent(postId)}`;
@@ -842,6 +904,8 @@ function bindEvents() {
     else if (target.dataset.confirm) await removePost(target.dataset.confirm);
     else if (target.dataset.cancel) target.closest('.confirm-row')?.remove();
     else if (target.dataset.more) await loadMore();
+    else if (target.dataset.sendReply) await sendReply(target.dataset.sendReply);
+    else if (target.dataset.delReply) await deleteReply(target.dataset.delReply, target.dataset.replyPost);
     else if (target.dataset.saveQuestions) {
       const texts = document.querySelector('#questionsBox').value
         .split('\n').map((line) => line.trim()).filter(Boolean);
