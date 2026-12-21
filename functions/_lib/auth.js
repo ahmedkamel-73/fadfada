@@ -24,7 +24,7 @@ function same(a, b) {
   return diff === 0;
 }
 
-const ITERATIONS = 120000;
+const ITERATIONS = 100000; // كلاودفلير بيرفض PBKDF2 فوق ١٠٠ ألف دورة
 
 export async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
