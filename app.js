@@ -35,9 +35,11 @@ function icon(name) {
 
 const state = {
   user: null, token: localStorage.getItem(TOKEN_KEY) || '',
-  posts: [], people: [], ads: {}, tab: 'wall',
+  posts: [], myPosts: [], people: [], ads: {}, tab: 'wall',
   emoji: '✨', regEmoji: '✨', mode: 'login', busy: false,
   singleId: null, single: null, singleMissing: false,
+  cursor: null, hasMore: false, loading: true, loadingMore: false,
+  pendingPosts: [],
 };
 
 // لينك البوست الواحد: /p/{id}
@@ -190,6 +192,9 @@ function logout() {
   state.token = '';
   localStorage.removeItem(TOKEN_KEY);
   state.posts = [];
+  state.myPosts = [];
+  state.cursor = null;
+  state.hasMore = false;
   renderFeed();
   renderMine();
   openLogin();
@@ -267,7 +272,9 @@ function renderFeed() {
     return;
   }
   if (!state.posts.length) {
-    feed.innerHTML = '<div class="empty">لسه مفيش كلام.. ابدأ انت في فضفضة</div>';
+    feed.innerHTML = state.loading
+      ? skeleton() + skeleton() + skeleton()
+      : '<div class="empty">لسه مفيش كلام.. ابدأ انت في فضفضة</div>';
     return;
   }
   let html = '';
@@ -279,19 +286,90 @@ function renderFeed() {
       html += adBlock('feed_every_5');
     }
   });
+  if (state.hasMore) {
+    html += `<div class="more-wrap"><button class="more-btn" data-more="1" type="button"${state.loadingMore ? ' disabled' : ''}>${state.loadingMore ? 'بنحمّل..' : 'هات المزيد'}</button></div>`;
+  }
   feed.innerHTML = html;
+}
+
+function skeleton() {
+  return `<div class="sk-post" aria-hidden="true"><div class="sk-ava"></div><div class="sk-body">
+    <div class="sk-line w40"></div><div class="sk-line"></div><div class="sk-line w70"></div>
+    <div class="sk-chips"><span class="sk-chip"></span><span class="sk-chip"></span><span class="sk-chip"></span></div>
+  </div></div>`;
 }
 
 async function loadPosts() {
   if (state.singleId) return loadSinglePost();
+  if (!state.posts.length) { state.loading = true; renderFeed(); }
   try {
-    const data = await api('/api/posts');
+    const data = await api('/api/posts?limit=20');
     state.posts = data.posts || [];
+    state.hasMore = Boolean(data.hasMore);
+    state.cursor = data.nextCursor || null;
   } catch {
     state.posts = [];
+    state.hasMore = false;
+    state.cursor = null;
     toast('مش قادر أوصل للسيرفر');
   }
+  state.loading = false;
   renderFeed();
+}
+
+async function loadMore() {
+  if (state.loadingMore || !state.cursor) return;
+  state.loadingMore = true;
+  renderFeed();
+  try {
+    const data = await api(`/api/posts?limit=20&cursor=${encodeURIComponent(state.cursor)}`);
+    const known = new Set(state.posts.map((post) => post.id));
+    state.posts = [...state.posts, ...(data.posts || []).filter((post) => !known.has(post.id))];
+    state.hasMore = Boolean(data.hasMore);
+    state.cursor = data.nextCursor || null;
+  } catch (err) {
+    toast(err.message);
+  }
+  state.loadingMore = false;
+  renderFeed();
+}
+
+/* ---------- التحديث التلقائي ---------- */
+let lastAutoCheck = 0;
+
+function hideNewPill() { $('newPill').classList.add('hidden'); }
+
+function showNewPill(count) {
+  const pill = $('newPill');
+  pill.textContent = count === 1 ? 'في بوست جديد ↑' : `في ${count} بوستات جداد ↑`;
+  pill.classList.remove('hidden');
+}
+
+function applyPending() {
+  if (!state.pendingPosts.length) return;
+  state.posts = [...state.pendingPosts, ...state.posts];
+  state.pendingPosts = [];
+  hideNewPill();
+  renderFeed();
+}
+
+// كل دقيقة (أو أول ما الصفحة ترجع للواجهة) بنسأل: في جديد؟
+async function autoRefresh() {
+  if (document.visibilityState !== 'visible') return;
+  if (state.singleId || state.tab !== 'wall' || state.busy) return;
+  if (Date.now() - lastAutoCheck < 45000) return;
+  lastAutoCheck = Date.now();
+  try {
+    const data = await api('/api/posts?limit=20');
+    const known = new Set(state.posts.map((post) => post.id));
+    const fresh = (data.posts || []).filter((post) => !known.has(post.id));
+    if (!fresh.length) return;
+    state.pendingPosts = fresh;
+    if (window.scrollY < 240) applyPending();
+    else showNewPill(fresh.length);
+  } catch {
+    /* الشبكة وقعت: نسكت لحد المرة الجاية */
+  }
 }
 
 async function loadSinglePost() {
@@ -320,6 +398,16 @@ async function loadAds() {
   if (state.ads.top_feed) $('adTop').innerHTML = state.ads.top_feed;
 }
 
+// عدّاد الحروف: بيبان بس لما تكتب، وبيلوّن لو قربت من الحد.
+function updateCount() {
+  const input = $('postText');
+  const left = 180 - input.value.length;
+  const el = $('charCount');
+  if (!el) return;
+  el.textContent = input.value.length ? String(Math.max(0, left)) : '';
+  el.classList.toggle('warn', left <= 20);
+}
+
 async function createPost(event) {
   event.preventDefault();
   const input = $('postText');
@@ -327,6 +415,7 @@ async function createPost(event) {
   if (!text) return;
   if (!state.user) { openLogin(); return; }
   input.value = '';
+  updateCount();
   try {
     await api('/api/posts', {
       method: 'POST',
@@ -334,9 +423,11 @@ async function createPost(event) {
     });
     await loadPosts();
     await refreshMe();
+    await loadMyPosts();
   } catch (err) {
     toast(err.message);
     input.value = text;
+    updateCount();
   }
 }
 
@@ -381,11 +472,30 @@ function openReport(postId) {
   });
 }
 
+// تأكيد جوّه الكارت بدل نافذة المتصفح: نافذة confirm بتتقفل أو تتمنع في متصفحات فيسبوك وانستجرام.
+function askDelete(postId) {
+  document.querySelectorAll('.confirm-row').forEach((row) => row.remove());
+  const inside = document.querySelector(`[data-post-id="${postId}"] .body`);
+  const row = document.createElement('div');
+  row.className = 'confirm-row';
+  row.innerHTML = `<span>تمسح البوست؟</span>
+    <button class="mini danger" data-confirm="${esc(postId)}" type="button">امسح</button>
+    <button class="mini" data-cancel="1" type="button">إلغاء</button>`;
+  if (inside) {
+    inside.appendChild(row);
+    return;
+  }
+  const button = document.querySelector(`[data-delete="${postId}"]`);
+  const mineRow = button?.closest('.row');
+  if (mineRow) mineRow.insertAdjacentElement('afterend', row);
+}
+
 async function removePost(postId) {
-  if (!confirm('تمسح البوست؟')) return;
+  document.querySelectorAll('.confirm-row').forEach((row) => row.remove());
   try {
     await api('/api/posts', { method: 'POST', payload: { action: 'delete', postId } });
     state.posts = state.posts.filter((post) => post.id !== postId);
+    state.myPosts = state.myPosts.filter((post) => post.id !== postId);
     renderFeed();
     renderMine();
   } catch (err) {
@@ -423,7 +533,7 @@ function renderMine() {
   const next = [...RANKS].reverse().find((item) => item.min > points);
   const target = next ? next.min : points;
   const percent = next ? Math.min(100, Math.round((points / target) * 100)) : 100;
-  const mine = state.posts.filter((post) => post.isMine);
+  const mine = state.myPosts;
 
   panel.innerHTML = `
     <div class="card">
@@ -448,6 +558,17 @@ function renderMine() {
       )).join('') : '<div class="small">لسه مفيش حاجة.</div>'}</div>
     </div>`;
   $('logoutBtn')?.addEventListener('click', logout);
+}
+
+async function loadMyPosts() {
+  if (!state.user) { state.myPosts = []; return; }
+  try {
+    const data = await api('/api/posts?mine=1');
+    state.myPosts = data.posts || [];
+  } catch {
+    state.myPosts = [];
+  }
+  renderMine();
 }
 
 async function refreshMe() {
@@ -538,6 +659,20 @@ function hideInstall() {
   $('installBar').classList.add('hidden');
 }
 
+// سفاري آيفون مش بيدعم beforeinstallprompt، فالزرار مبيظهرش عليه أبداً.
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isIOSSafari = isIOS && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA/.test(navigator.userAgent);
+
+function showIosHint() {
+  if (!isIOSSafari || standalone() || localStorage.getItem('install_dismissed')) return;
+  const bar = $('installBar');
+  bar.querySelector('.install-txt').textContent = 'اضغط زر المشاركة تحت ← إضافة إلى الشاشة الرئيسية';
+  $('installBtn').classList.add('hidden');
+  bar.classList.add('ios');
+  bar.classList.remove('hidden');
+}
+
 function setupInstall() {
   if (standalone()) return;
   window.addEventListener('beforeinstallprompt', (event) => {
@@ -562,6 +697,7 @@ function setupInstall() {
     localStorage.setItem('install_dismissed', '1');
     hideInstall();
   });
+  showIosHint();
 }
 
 /* ---------- التنقل ---------- */
@@ -580,7 +716,8 @@ function switchTab(tab) {
   $('mine').classList.toggle('hidden', tab !== 'mine');
   $('people').classList.toggle('hidden', tab !== 'people');
   $('admin').classList.toggle('hidden', tab !== 'admin');
-  if (tab === 'mine') renderMine();
+  if (tab === 'mine') { renderMine(); loadMyPosts(); }
+  if (tab !== 'wall') hideNewPill();
   if (tab === 'people') renderPeople();
   if (tab === 'admin') renderAdmin();
 }
@@ -602,7 +739,10 @@ function bindEvents() {
     if (!target) return;
     if (target.dataset.react) await react(target.dataset.post, target.dataset.react);
     else if (target.dataset.report) openReport(target.dataset.report);
-    else if (target.dataset.delete) await removePost(target.dataset.delete);
+    else if (target.dataset.delete) askDelete(target.dataset.delete);
+    else if (target.dataset.confirm) await removePost(target.dataset.confirm);
+    else if (target.dataset.cancel) target.closest('.confirm-row')?.remove();
+    else if (target.dataset.more) await loadMore();
     else if (target.dataset.share) sharePost(target.dataset.share);
     else if (target.dataset.restore) {
       await api('/api/admin', { method: 'POST', payload: { action: 'restoreAds', postId: target.dataset.restore } });
@@ -643,7 +783,7 @@ async function refreshAll() {
   if (state.user) $('whoBtn').textContent = `${state.user.emoji} ${state.user.username}`;
   await loadAds();
   await loadPosts();
-  renderMine();
+  if (state.user) await loadMyPosts(); else renderMine();
   if (state.tab === 'admin') renderAdmin();
   if (state.tab === 'people') renderPeople();
 }
@@ -654,8 +794,21 @@ async function start() {
   bindEvents();
   setupInstall();
   $('guestBtn').addEventListener('click', openLogin);
+  $('newPill').addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    applyPending();
+  });
+  $('postText').addEventListener('input', updateCount);
+  updateCount();
   tickClock();
   setInterval(tickClock, 1000);
+  setInterval(autoRefresh, 60000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      lastAutoCheck = 0;
+      autoRefresh();
+    }
+  });
   await refreshAll();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});

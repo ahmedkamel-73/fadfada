@@ -9,3 +9,5 @@ database_id = "YOUR_D1_DATABASE_ID_HERE"
 
 # لا تحط أي سر هنا. الأسرار تتضبط من لوحة كلاودفلير:
 #   JWT_SECRET   مفتاح طويل عشوائي (openssl rand -base64 48)
+#   SITE_ORIGIN  (اختياري) عنوان الموقع لو جاله دومين خاص، مثلاً https://fadfada.app
+#                من غيره العنوان بيبقى نفس الدومين اللي الطلب جاي منه

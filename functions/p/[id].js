@@ -1,4 +1,6 @@
 // صفحة البوست الواحد: نفس التطبيق، بس بميتا تاجات بتخص البوست عشان فيسبوك وواتساب.
+import { ogBlock, siteOrigin } from '../_lib/site.js';
+
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
 ));
@@ -36,7 +38,7 @@ function missingPage() {
 
 export async function onRequest({ request, env, params }) {
   const url = new URL(request.url);
-  const origin = url.origin;
+  const origin = siteOrigin(env, request);
   const id = String(params?.id ?? '').slice(0, 64);
 
   let post = null;
@@ -63,21 +65,14 @@ export async function onRequest({ request, env, params }) {
   const title = `${post.author} على فضفضة`;
   const canonical = `${origin}/p/${encodeURIComponent(id)}`;
 
-  const meta = `<!--og:start-->
-<meta property="og:type" content="article">
-<meta property="og:site_name" content="فضفضة">
-<meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="${esc(description)}">
-<meta property="og:image" content="${origin}/og.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:url" content="${esc(canonical)}">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="${esc(title)}">
-<meta name="twitter:description" content="${esc(description)}">
-<meta name="twitter:image" content="${origin}/og.png">
-<link rel="canonical" href="${esc(canonical)}">
-<!--og:end-->`;
+  const meta = ogBlock({
+    origin,
+    title,
+    description,
+    url: canonical,
+    canonical,
+    type: 'article',
+  });
 
   html = html.replace(/<!--og:start-->[\s\S]*?<!--og:end-->/, meta);
   html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(title)}</title>`);

@@ -3,6 +3,19 @@ import { AuthError, currentUser, requireUser } from '../_lib/auth.js';
 import { isHighlighted, rankFor } from '../_lib/rank.js';
 
 const POINTS = { like: 1, heart: 2, coffee: 5 };
+const PAGE_SIZE = 20;
+const MAX_PAGE = 50;
+
+// المؤشر: وقت البوست ومعرّفه، عشان بوستين في نفس الميلي ثانية ميتكرروش ولا يتخطّوا.
+function parseCursor(raw) {
+  const value = String(raw || '');
+  const split = value.indexOf('_');
+  if (split < 1) return null;
+  const timestamp = Number(value.slice(0, split));
+  const id = value.slice(split + 1).trim();
+  if (!Number.isFinite(timestamp) || !id) return null;
+  return { timestamp, id };
+}
 const FIELDS = {
   like: { count: 'likes', list: 'liked_by' },
   heart: { count: 'hearts', list: 'hearted_by' },
@@ -55,12 +68,44 @@ export async function onRequest({ request, env }) {
         if (!row) return fail('البوست مش موجود', 404);
         return json({ post: publicPost(row, viewer) });
       }
-      const result = await env.DB.prepare(
-        `SELECT p.*, u.points AS author_points
-           FROM posts p LEFT JOIN users u ON u.id = p.author_id
-          ORDER BY p.timestamp DESC LIMIT 100`,
-      ).all();
-      return json({ posts: (result.results || []).map((row) => publicPost(row, viewer)) });
+      // خواطري: بوستات المستخدم نفسه. بتخصه، فبتتجاب كلها من غير ترقيم.
+      if (url.searchParams.get('mine') === '1') {
+        if (!viewer) return fail('لازم تسجل دخول', 401);
+        const own = await env.DB.prepare(
+          `SELECT p.*, u.points AS author_points
+             FROM posts p LEFT JOIN users u ON u.id = p.author_id
+            WHERE p.author_id = ?1
+            ORDER BY p.timestamp DESC, p.id DESC LIMIT 200`,
+        ).bind(viewer.id).all();
+        return json({ posts: (own.results || []).map((row) => publicPost(row, viewer)) });
+      }
+
+      // الساحة صفحة صفحة: الصفحة الأولى ٢٠ بوست، والباقي بمؤشر (cursor) بدل الأرقام.
+      const asked = Number(url.searchParams.get('limit'));
+      const limit = Number.isFinite(asked) && asked > 0 ? Math.min(Math.floor(asked), MAX_PAGE) : PAGE_SIZE;
+      const cursor = parseCursor(url.searchParams.get('cursor'));
+      const rows = cursor
+        ? await env.DB.prepare(
+          `SELECT p.*, u.points AS author_points
+             FROM posts p LEFT JOIN users u ON u.id = p.author_id
+            WHERE p.timestamp < ?1 OR (p.timestamp = ?1 AND p.id < ?2)
+            ORDER BY p.timestamp DESC, p.id DESC LIMIT ?3`,
+        ).bind(cursor.timestamp, cursor.id, limit + 1).all()
+        : await env.DB.prepare(
+          `SELECT p.*, u.points AS author_points
+             FROM posts p LEFT JOIN users u ON u.id = p.author_id
+            ORDER BY p.timestamp DESC, p.id DESC LIMIT ?1`,
+        ).bind(limit + 1).all();
+
+      const list = rows.results || [];
+      const hasMore = list.length > limit;
+      const page = hasMore ? list.slice(0, limit) : list;
+      const last = page[page.length - 1];
+      return json({
+        posts: page.map((row) => publicPost(row, viewer)),
+        hasMore,
+        nextCursor: hasMore && last ? `${last.timestamp}_${last.id}` : null,
+      });
     }
 
     if (request.method !== 'POST') return fail('method', 405);

@@ -74,6 +74,27 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  // الصفحة الرئيسية بتمر على نفس الـ middleware بتاع كلاودفلير، عشان الميتا تتولد زي الإنتاج.
+  if (path === '/' && (request.method === 'GET' || request.method === 'HEAD')) {
+    try {
+      const module = await import('../functions/_middleware.js');
+      const html = await readFile(join(ROOT, 'index.html'));
+      const webRequest = new Request(`http://localhost:${PORT}/`, { method: 'GET', headers: request.headers });
+      const result = await module.onRequest({
+        request: webRequest,
+        env,
+        next: async () => new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
+      });
+      response.writeHead(result.status, Object.fromEntries(result.headers.entries()));
+      response.end(await result.text());
+    } catch (error) {
+      console.error('home error', error);
+      response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      response.end('حصل خطأ');
+    }
+    return;
+  }
+
   if (routes[path]) {
     try {
       const module = await import(routes[path]);

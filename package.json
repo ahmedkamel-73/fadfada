@@ -1,6 +1,6 @@
 {
   "name": "fadfada",
-  "version": "3.0.0",
+  "version": "3.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,5 +8,8 @@
     "seed": "node dev/seed.mjs",
     "test": "node tests/smoke.mjs",
     "deploy": "wrangler pages deploy . --project-name=fadfada"
+  },
+  "dependencies": {
+    "puppeteer-core": "^23.11.1"
   }
 }

@@ -50,10 +50,12 @@
 
   <form id="composer" class="composer hidden">
     <div class="emojis" id="emojis"></div>
-    <input id="postText" maxlength="180" placeholder="فضفض من قلبك.." autocomplete="off">
+    <input id="postText" maxlength="180" placeholder="فضفض من قلبك.." autocomplete="off" aria-label="نص البوست">
+    <span id="charCount" class="char-count" aria-hidden="true"></span>
     <button class="send" type="submit" aria-label="انشر"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12L20 4l-5.5 16-3.2-6.6z"/></svg></button>
   </form>
 
+  <div id="newPill" class="new-pill hidden" role="status" aria-live="polite"></div>
   <div id="feed" class="feed"></div>
   <section id="mine" class="panel hidden"></section>
   <section id="people" class="panel hidden"></section>

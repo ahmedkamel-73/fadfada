@@ -119,6 +119,25 @@ const pageGone = await fetch(`${BASE}/p/00000000-0000-0000-0000-000000000000`);
 const goneHtml = await pageGone.text();
 check('صفحة بوست ممسوح بتقول كده بوضوح', pageGone.status === 404 && goneHtml.includes('البوست ده مش موجود'));
 
+console.log('— الترقيم');
+const pageOne = await call('/api/posts?limit=2');
+check('الصفحة الأولى بترجع الحد المطلوب', pageOne.status === 200 && pageOne.data.posts.length === 2, JSON.stringify(pageOne.data).slice(0, 120));
+check('في صفحة تانية', pageOne.data.hasMore === true && Boolean(pageOne.data.nextCursor));
+const pageTwo = await call(`/api/posts?limit=2&cursor=${encodeURIComponent(pageOne.data.nextCursor)}`);
+const idsOne = new Set(pageOne.data.posts.map((post) => post.id));
+check('الصفحة التانية مختلفة عن الأولى', pageTwo.data.posts.every((post) => !idsOne.has(post.id)));
+const cursorForged = await call('/api/posts?limit=2&cursor=xxxxxxxx');
+check('مؤشر بايظ مبيوقعش السيرفر', cursorForged.status === 200 && Array.isArray(cursorForged.data.posts));
+const bigLimit = await call('/api/posts?limit=500');
+check('الحد الأقصى للصفحة ٥٠', bigLimit.data.posts.length <= 50);
+
+console.log('— خواطري');
+const mineAnon = await call('/api/posts?mine=1');
+check('خواطري من غير تسجيل مرفوضة', mineAnon.status === 401);
+const mineA = await call('/api/posts?mine=1', { token: tokenA });
+check('خواطري بترجع بوستاتي بس', mineA.status === 200 && mineA.data.posts.every((post) => post.isMine), JSON.stringify(mineA.data).slice(0, 120));
+check('مفيش رقم تليفون في خواطري', !phonePattern.test(JSON.stringify(mineA.data)));
+
 console.log('— الحذف');
 const delOther = await call('/api/posts', { method: 'POST', token: tokenB, payload: { action: 'delete', postId } });
 check('متقدرش تمسح بوست غيرك', delOther.status === 403);
