@@ -849,12 +849,10 @@ function adminOverviewCard(overview) {
     </div>
     <div class="card">
       <h3>الإجمالي</h3>
-      <div class="stats">
+      <div class="stats stats-4">
         <div class="stat"><b>${esc(arabicDigits(totals.posts || 0))}</b><span>بوست</span></div>
         <div class="stat"><b>${esc(arabicDigits(totals.users || 0))}</b><span>مستخدم</span></div>
         <div class="stat"><b>${esc(arabicDigits(totals.reactions || 0))}</b><span>تفاعل</span></div>
-      </div>
-      <div class="stats" style="margin-top:8px">
         <div class="stat"><b>${esc(arabicDigits(totals.replies || 0))}</b><span>رد</span></div>
       </div>
       <p class="small">التفاعل الرقم ده إجمالي حالي — مش عندنا سجل بالتاريخ لكل تفاعل، فالرسم بيوضح البوستات والمستخدمين والردود بس.</p>
