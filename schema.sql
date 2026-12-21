@@ -97,6 +97,17 @@ INSERT OR IGNORE INTO questions (id, text, position, created_at) VALUES
   ('q-09', 'إيه الكلمة اللي نفسك تسمعها من حد معين؟', 9, 0),
   ('q-10', 'إيه اللي خلاك تكبر قبل وقتك؟', 10, 0);
 
+-- سجل التفاعلات: كل تفاعل جديد بيتسجل بوقته، عشان الرسم البياني اليومي.
+CREATE TABLE IF NOT EXISTS reactions_log (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  post_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_reactions_log_created ON reactions_log (created_at);
+
 -- الدفعة التانية من أسئلة الليلة.
 INSERT OR IGNORE INTO questions (id, text, position, created_at) VALUES
   ('q-11', 'مين أول شخص فكرت فيه دلوقتي؟', 11, 0),

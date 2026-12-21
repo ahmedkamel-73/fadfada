@@ -224,6 +224,21 @@ export async function onRequest({ request, env }) {
         'UPDATE users SET points = MAX(0, points + ?1) WHERE id = ?2',
       ).bind(delta, post.author_id).run();
 
+      // سجل التفاعلات: بنسجّل وقت التفاعل عشان الرسم البياني اليومي في اللوحة.
+      if (has) {
+        await env.DB.prepare(
+          `DELETE FROM reactions_log WHERE id = (
+             SELECT id FROM reactions_log
+             WHERE user_id = ?1 AND post_id = ?2 AND kind = ?3
+             ORDER BY created_at DESC LIMIT 1
+           )`,
+        ).bind(user.id, postId, type).run();
+      } else {
+        await env.DB.prepare(
+          'INSERT INTO reactions_log (id, user_id, post_id, kind, created_at) VALUES (?1, ?2, ?3, ?4, ?5)',
+        ).bind(crypto.randomUUID(), user.id, postId, type, Date.now()).run();
+      }
+
       const fresh = await env.DB.prepare(
         'SELECT likes, hearts, coffees, liked_by, hearted_by, coffeed_by FROM posts WHERE id = ?1',
       ).bind(postId).first();

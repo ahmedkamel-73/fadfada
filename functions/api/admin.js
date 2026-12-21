@@ -45,16 +45,18 @@ export async function onRequest({ request, env }) {
         for (let i = 6; i >= 0; i -= 1) {
           const start = todayStart - i * dayMs;
           const end = start + dayMs;
-          const [posts, users, replies] = await Promise.all([
+          const [posts, users, replies, reactions] = await Promise.all([
             env.DB.prepare('SELECT COUNT(*) AS n FROM posts WHERE timestamp >= ?1 AND timestamp < ?2').bind(start, end).first(),
             env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?1 AND created_at < ?2').bind(start, end).first(),
             env.DB.prepare('SELECT COUNT(*) AS n FROM replies WHERE created_at >= ?1 AND created_at < ?2').bind(start, end).first(),
+            env.DB.prepare('SELECT COUNT(*) AS n FROM reactions_log WHERE created_at >= ?1 AND created_at < ?2').bind(start, end).first(),
           ]);
           days.push({
             label: cairoDayLabel(start),
             posts: posts?.n || 0,
             users: users?.n || 0,
             replies: replies?.n || 0,
+            reactions: reactions?.n || 0,
           });
         }
         const totals = await env.DB.prepare(

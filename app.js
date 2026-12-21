@@ -828,12 +828,13 @@ function adminStatsCard(stats) {
 function adminOverviewCard(overview) {
   const days = overview?.days || [];
   const totals = overview?.totals || {};
-  const max = Math.max(1, ...days.map((day) => Math.max(day.posts, day.users, day.replies)));
+  const max = Math.max(1, ...days.map((day) => Math.max(day.posts, day.users, day.replies, day.reactions)));
   const bars = days.map((day) => `<div class="chart-day">
       <div class="chart-bars">
         <span class="bar posts" style="height:${Math.round((day.posts / max) * 100)}%" title="بوستات: ${day.posts}"></span>
         <span class="bar users" style="height:${Math.round((day.users / max) * 100)}%" title="مستخدمين: ${day.users}"></span>
         <span class="bar replies" style="height:${Math.round((day.replies / max) * 100)}%" title="ردود: ${day.replies}"></span>
+        <span class="bar reactions" style="height:${Math.round(((day.reactions || 0) / max) * 100)}%" title="تفاعلات: ${day.reactions || 0}"></span>
       </div>
       <span class="chart-label">${esc(day.label)}</span>
     </div>`).join('');
@@ -845,6 +846,7 @@ function adminOverviewCard(overview) {
         <span><i class="dot posts"></i> بوستات</span>
         <span><i class="dot users"></i> مستخدمين جداد</span>
         <span><i class="dot replies"></i> ردود</span>
+        <span><i class="dot reactions"></i> تفاعلات</span>
       </div>
     </div>
     <div class="card">
@@ -855,7 +857,7 @@ function adminOverviewCard(overview) {
         <div class="stat"><b>${esc(arabicDigits(totals.reactions || 0))}</b><span>تفاعل</span></div>
         <div class="stat"><b>${esc(arabicDigits(totals.replies || 0))}</b><span>رد</span></div>
       </div>
-      <p class="small">التفاعل الرقم ده إجمالي حالي — مش عندنا سجل بالتاريخ لكل تفاعل، فالرسم بيوضح البوستات والمستخدمين والردود بس.</p>
+      <p class="small">التفاعلات في الرسم بتتحسب من سجل التفاعلات اللي بدأ ٢١ ديسمبر ٢٠٢٦ — التفاعلات الأقدم من كده مش مسجّلة بالتاريخ، عشان كده رقم «تفاعل» الإجمالي فوق ممكن يبقى أكبر من مجموع الأعمدة.</p>
     </div>`;
 }
 

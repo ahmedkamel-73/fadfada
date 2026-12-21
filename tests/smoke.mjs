@@ -332,6 +332,23 @@ check('كل يوم فيه بوستات ومستخدمين وردود', (overview
 const today = (overview.data.days || [])[6];
 check('آخر يوم هو النهاردة وفيه بوستات', today?.posts > 0, JSON.stringify(today));
 check('الإجماليات موجودة', typeof overview.data.totals?.posts === 'number' && typeof overview.data.totals?.reactions === 'number');
+check('كل يوم فيه عدّاد تفاعلات', (overview.data.days || []).every((day) => typeof day.reactions === 'number'));
+
+// التفاعل بيتسجل بوقته، وبيظهر في رسم النهاردة، وبيتشال لما يتشال التفاعل.
+const reactPost = await call('/api/posts', { method: 'POST', token: adminToken, payload: { action: 'create', text: 'بوست لاختبار سجل التفاعلات' } });
+const reactPostId = reactPost.data.post.id;
+const before = (await call('/api/admin?section=overview', { token: adminToken })).data.days[6].reactions;
+const addReact = await call('/api/posts', { method: 'POST', token: tokenB, payload: { action: 'react', postId: reactPostId, type: 'like' } });
+check('تفاعل جديد ناجح', addReact.status === 200 && addReact.data.active === true, JSON.stringify(addReact.data));
+const after = (await call('/api/admin?section=overview', { token: adminToken })).data.days[6].reactions;
+check('التفاعل ظهر في رسم النهاردة', after === before + 1, JSON.stringify({ before, after }));
+const logged = await DB.prepare('SELECT user_id, post_id, kind FROM reactions_log WHERE post_id = ?1').bind(reactPostId).all();
+check('التفاعل متسجل في reactions_log', (logged.results || []).length === 1 && logged.results[0].kind === 'like', JSON.stringify(logged.results));
+const undoReact = await call('/api/posts', { method: 'POST', token: tokenB, payload: { action: 'react', postId: reactPostId, type: 'like' } });
+check('إلغاء التفاعل ناجح', undoReact.status === 200 && undoReact.data.active === false);
+const afterUndo = (await call('/api/admin?section=overview', { token: adminToken })).data.days[6].reactions;
+check('السجل رجع زي الأول بعد إلغاء التفاعل', afterUndo === before, JSON.stringify({ before, afterUndo }));
+
 const userOverview = await call('/api/admin?section=overview', { token: tokenB });
 check('مستخدم عادي ممنوع من نظرة عامة', userOverview.status === 403);
 
@@ -381,6 +398,16 @@ for (let i = 0; i < 6; i += 1) {
   lastStatus = attempt.status;
 }
 check('بعد ٥ بوستات في ١٠ دقايق بيترفض', lastStatus === 429, `آخر حالة ${lastStatus}`);
+
+console.log('— كاش الـ service worker');
+{
+  const { readFile } = await import('node:fs/promises');
+  const { computeCacheName } = await import('../scripts/sw-cache.mjs');
+  const sw = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
+  const inFile = sw.match(/const CACHE = '([^']+)'/)?.[1];
+  const expected = await computeCacheName();
+  check('اسم الكاش مطابق لبصمة الملفات الثابتة (لو غيّرت ملف، شغّل npm run sw)', inFile === expected, `في الملف: ${inFile} — المفروض: ${expected}`);
+}
 
 console.log(`\nالنتيجة: ${passed} نجح، ${failed} فشل`);
 process.exit(failed ? 1 : 0);
