@@ -82,7 +82,7 @@ export async function currentUser(request, env) {
   const payload = await verifyToken(token, env.JWT_SECRET);
   if (!payload || !payload.sub) return null;
   const row = await env.DB.prepare(
-    'SELECT id, username, emoji, points, role FROM users WHERE id = ?1',
+    'SELECT id, username, emoji, points, role, banned FROM users WHERE id = ?1',
   ).bind(payload.sub).first();
   return row || null;
 }
@@ -90,6 +90,13 @@ export async function currentUser(request, env) {
 export async function requireUser(request, env) {
   const user = await currentUser(request, env);
   if (!user) throw new AuthError('محتاج تسجل دخول');
+  return user;
+}
+
+// المحظور بيقرا عادي، بس ميقدرش يكتب ولا يتفاعل.
+export async function requireActive(request, env) {
+  const user = await requireUser(request, env);
+  if (user.banned) throw new AuthError('حسابك محظور، مش هتقدر تكتب', 403);
   return user;
 }
 

@@ -40,6 +40,7 @@ const state = {
   singleId: null, single: null, singleMissing: false, singleExpired: false,
   cursor: null, hasMore: false, loading: true, loadingMore: false,
   pendingPosts: [], question: null,
+  adminSection: 'users', adminQuery: '',
 };
 
 // لينك البوست الواحد: /p/{id}
@@ -794,12 +795,132 @@ async function refreshAdminBadge() {
     /* مش مشكلة: العدّاد هيظهر مع أول فتح للوحة */
   }
 }
+let searchTimer = null;
+
+const ADMIN_SECTIONS = [
+  { key: 'overview', label: 'نظرة عامة' },
+  { key: 'users', label: 'المستخدمين' },
+  { key: 'reports', label: 'البلاغات' },
+  { key: 'questions', label: 'الأسئلة' },
+  { key: 'ads', label: 'الإعلانات' },
+];
+
+function adminNav(active) {
+  return `<div class="admin-nav">${ADMIN_SECTIONS.map((section) => (
+    `<button class="admin-tab${section.key === active ? ' active' : ''}" data-admin-section="${section.key}" type="button">${esc(section.label)}</button>`
+  )).join('')}</div>`;
+}
+
+function adminStatsCard(stats) {
+  return `<div class="card">
+      <div class="stats">
+        <div class="stat"><b>${esc(arabicDigits(stats.posts))}</b><span>بوست</span></div>
+        <div class="stat"><b>${esc(arabicDigits(stats.users))}</b><span>مستخدم</span></div>
+        <div class="stat"><b>${esc(arabicDigits(stats.flagged))}</b><span>متبلّغ عنه</span></div>
+      </div>
+      <p class="small">الأرقام دي من الداتابيز مباشرة.</p>
+    </div>`;
+}
+
+function adminUsersCard(users, query) {
+  const list = users || [];
+  return `<div class="card">
+      <h3>المستخدمين (${esc(arabicDigits(list.length))})</h3>
+      <input id="userSearch" class="search" placeholder="دوّر بالاسم" value="${esc(query || '')}" autocomplete="off">
+      <div class="list">${list.length ? list.map((user) => {
+        const isAdmin = user.role === 'admin';
+        const joined = new Date(user.createdAt).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' });
+        return `<div class="row user-row">
+          <span class="user-ava">${esc(user.emoji || '✨')}</span>
+          <div class="grow">
+            <b>${esc(user.username)}</b>
+            ${isAdmin ? '<span class="tag">أدمن</span>' : ''}
+            ${user.banned ? '<span class="tag danger">محظور</span>' : ''}
+            <div class="small">${esc(arabicDigits(user.points))} نقطة • ${esc(arabicDigits(user.posts))} بوست • ${esc(arabicDigits(user.replies))} رد • من ${esc(joined)}</div>
+          </div>
+          <div class="user-actions">
+            ${isAdmin ? '' : `<button class="mini" data-user-action="${user.banned ? 'unbanUser' : 'banUser'}" data-user-id="${esc(user.id)}" data-user-name="${esc(user.username)}" type="button">${user.banned ? 'رفع الحظر' : 'حظر'}</button>`}
+            ${isAdmin ? '' : `<button class="mini" data-user-action="makeAdmin" data-user-id="${esc(user.id)}" data-user-name="${esc(user.username)}" type="button">أدمن</button>`}
+            ${isAdmin ? '' : `<button class="mini danger" data-user-action="deleteUser" data-user-id="${esc(user.id)}" data-user-name="${esc(user.username)}" type="button">مسح</button>`}
+          </div>
+        </div>`;
+      }).join('') : '<div class="small">مفيش مستخدمين بالاسم ده.</div>'}</div>
+    </div>`;
+}
+
+function adminReportsCard(data) {
+  return `<div class="card">
+      <h3>البلاغات (${esc(arabicDigits(data.reports.length))})${data.stats.newReports ? ` <span class="new-chip">${esc(arabicDigits(data.stats.newReports))} جديد</span>` : ''}</h3>
+      <div class="list">${data.reports.length ? data.reports.map((report) => (
+        `<div class="row${report.seenAt ? '' : ' fresh'}"><div class="grow"><div class="txt">${esc(report.text || '(البوست اتمسح)')}</div>
+         <div class="small">${esc(report.author || '')} • ${esc(report.reason)}</div></div>
+         ${report.seenAt ? '' : `<button class="mini" data-seen-report="${esc(report.id)}" type="button">تم</button>`}
+         <button class="mini" data-restore="${esc(report.postId)}" type="button">رجّع الإعلانات</button>
+         <button class="mini" data-admin-delete="${esc(report.postId)}" type="button">امسح</button></div>`
+      )).join('') : '<div class="small">مفيش بلاغات.</div>'}</div>
+    </div>`;
+}
+
+function adminQuestionsCard(data) {
+  return `<div class="card">
+      <h3>أسئلة الليلة</h3>
+      <textarea id="questionsBox" rows="8" placeholder="سؤال في كل سطر">${esc((data.questions || []).map((q) => q.text).join('\n'))}</textarea>
+      <div style="display:flex;gap:6px;margin-top:6px">
+        <button class="mini" data-save-questions="1" type="button">حفظ الأسئلة</button>
+      </div>
+      <p class="small">سؤال واحد في كل سطر، والسؤال بيتغير كل ليلة ٩ مساءً بالترتيب. خليها شخصية وعاطفية — مفيش سياسة ولا دين ولا رأي في حد.</p>
+    </div>`;
+}
+
+function adminAdsCard() {
+  const slots = ['top_feed', 'feed_every_5', 'login_banner'];
+  return `<div class="card">
+      <h3>مساحات الإعلانات</h3>
+      ${slots.map((slot) => `
+        <div class="row" style="flex-direction:column;align-items:stretch">
+          <b class="small">${esc(slot)}</b>
+          <textarea data-ad-html="${esc(slot)}" placeholder="كود الإعلان هنا">${esc(state.ads[slot] || '')}</textarea>
+          <div style="display:flex;gap:6px;margin-top:6px">
+            <button class="mini" data-ad-save="${esc(slot)}" data-enabled="1" type="button">حفظ وتشغيل</button>
+            <button class="mini" data-ad-save="${esc(slot)}" data-enabled="0" type="button">إيقاف</button>
+          </div>
+        </div>`).join('')}
+    </div>`;
+}
+
+// الحظر والترقية فوريين، والمسح بيسأل جوّه الكارت الأول.
+async function adminUserAction(action, userId, name) {
+  if (!userId) return;
+  if (action === 'deleteUser') {
+    document.querySelectorAll('.confirm-row').forEach((row) => row.remove());
+    const row = document.querySelector(`[data-user-id="${userId}"]`)?.closest('.row');
+    if (!row) return;
+    const confirm = document.createElement('div');
+    confirm.className = 'confirm-row';
+    confirm.innerHTML = `<span>تمسح حساب «${esc(name || '')}» وكل بوستاته وردوده؟</span>
+      <button class="mini danger" data-confirm-user="deleteUser" data-user-id="${esc(userId)}" type="button">امسح</button>
+      <button class="mini" data-cancel-user="1" type="button">إلغاء</button>`;
+    row.insertAdjacentElement('afterend', confirm);
+    return;
+  }
+  const messages = { banUser: 'اتحظر', unbanUser: 'اترفع الحظر', makeAdmin: 'بقى أدمن' };
+  try {
+    await api('/api/admin', { method: 'POST', payload: { action, userId } });
+    toast(messages[action] || 'تم');
+    await renderAdmin();
+    refreshAdminBadge();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
 async function renderAdmin() {
   const panel = $('admin');
   if (state.user?.role !== 'admin') {
     panel.innerHTML = '<div class="card">مش مسموح</div>';
     return;
   }
+  const section = state.adminSection || 'users';
   let data;
   try {
     data = await api('/api/admin');
@@ -807,47 +928,28 @@ async function renderAdmin() {
     panel.innerHTML = `<div class="card">${esc(err.message)}</div>`;
     return;
   }
-  const slots = ['top_feed', 'feed_every_5', 'login_banner'];
-  panel.innerHTML = `
-    <div class="card">
-      <h3>${icon('shield')} لوحة فضفضة</h3>
-      <div class="stats">
-        <div class="stat"><b>${esc(data.stats.posts)}</b><span>بوست</span></div>
-        <div class="stat"><b>${esc(data.stats.users)}</b><span>مستخدم</span></div>
-        <div class="stat"><b>${esc(data.stats.flagged)}</b><span>متبلّغ عنه</span></div>
-      </div>
-      <p class="small">الأرقام دي من الداتابيز مباشرة.</p>
-    </div>
-    <div class="card">
-      <h3>البلاغات (${esc(data.reports.length)})${data.stats.newReports ? ` <span class="new-chip">${esc(arabicDigits(data.stats.newReports))} جديد</span>` : ''}</h3>
-      <div class="list">${data.reports.length ? data.reports.map((report) => (
-        `<div class="row${report.seenAt ? '' : ' fresh'}"><div class="grow"><div class="txt">${esc(report.text || '(البوست اتمسح)')}</div>
-         <div class="small">${esc(report.author || '')} • ${esc(report.reason)}</div></div>
-         ${report.seenAt ? '' : `<button class="mini" data-seen-report="${esc(report.id)}">تم</button>`}
-         <button class="mini" data-restore="${esc(report.postId)}">رجّع الإعلانات</button>
-         <button class="mini" data-admin-delete="${esc(report.postId)}">امسح</button></div>`
-      )).join('') : '<div class="small">مفيش بلاغات.</div>'}</div>
-    </div>
-    <div class="card">
-      <h3>أسئلة الليلة</h3>
-      <textarea id="questionsBox" rows="8" placeholder="سؤال في كل سطر">${esc((data.questions || []).map((q) => q.text).join('\n'))}</textarea>
-      <div style="display:flex;gap:6px;margin-top:6px">
-        <button class="mini" data-save-questions="1" type="button">حفظ الأسئلة</button>
-      </div>
-      <p class="small">سؤال واحد في كل سطر، والسؤال بيتغير كل ليلة ٩ مساءً بالترتيب. خليها شخصية وعاطفية — مفيش سياسة ولا دين ولا رأي في حد.</p>
-    </div>
-    <div class="card">
-      <h3>مساحات الإعلانات</h3>
-      ${slots.map((slot) => `
-        <div class="row" style="flex-direction:column;align-items:stretch">
-          <b class="small">${esc(slot)}</b>
-          <textarea data-ad-html="${esc(slot)}" placeholder="كود الإعلان هنا">${esc(state.ads[slot] || '')}</textarea>
-          <div style="display:flex;gap:6px;margin-top:6px">
-            <button class="mini" data-ad-save="${esc(slot)}" data-enabled="1">حفظ وتشغيل</button>
-            <button class="mini" data-ad-save="${esc(slot)}" data-enabled="0">إيقاف</button>
-          </div>
-        </div>`).join('')}
-    </div>`;
+
+  let body = '';
+  if (section === 'users') {
+    let users = [];
+    try {
+      const list = await api(`/api/admin?section=users&q=${encodeURIComponent(state.adminQuery || '')}`);
+      users = list.users || [];
+    } catch (err) {
+      toast(err.message);
+    }
+    body = adminStatsCard(data.stats) + adminUsersCard(users, state.adminQuery || '');
+  } else if (section === 'reports') {
+    body = adminReportsCard(data);
+  } else if (section === 'questions') {
+    body = adminQuestionsCard(data);
+  } else if (section === 'ads') {
+    body = adminAdsCard();
+  } else {
+    body = adminStatsCard(data.stats) + adminReportsCard(data);
+  }
+
+  panel.innerHTML = adminNav(section) + body;
 }
 
 /* ---------- التثبيت على الشاشة ---------- */
@@ -963,7 +1065,24 @@ function bindEvents() {
       $('loginError').classList.add('hidden');
     }
     else if (target.dataset.share) sharePost(target.dataset.share);
-    else if (target.dataset.seenReport) {
+    else if (target.dataset.adminSection) {
+      state.adminSection = target.dataset.adminSection;
+      state.adminQuery = '';
+      await renderAdmin();
+    } else if (target.dataset.userAction) {
+      await adminUserAction(target.dataset.userAction, target.dataset.userId, target.dataset.userName);
+    } else if (target.dataset.confirmUser) {
+      await api('/api/admin', {
+        method: 'POST',
+        payload: { action: target.dataset.confirmUser, userId: target.dataset.userId },
+      }).then(() => {
+        toast('اتمسح الحساب');
+        return renderAdmin();
+      }).catch((err) => toast(err.message));
+      refreshAdminBadge();
+    } else if (target.dataset.cancelUser) {
+      target.closest('.confirm-row')?.remove();
+    } else if (target.dataset.seenReport) {
       await api('/api/admin', { method: 'POST', payload: { action: 'seenReport', reportId: target.dataset.seenReport } });
       await renderAdmin();
       await refreshAdminBadge();
@@ -1023,6 +1142,17 @@ async function start() {
     applyPending();
   });
   $('postText').addEventListener('input', updateCount);
+  $('admin').addEventListener('input', (event) => {
+    if (event.target.id !== 'userSearch') return;
+    state.adminQuery = event.target.value.trim();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      renderAdmin().then(() => {
+        const field = $('userSearch');
+        if (field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); }
+      });
+    }, 350);
+  });
   updateCount();
   tickClock();
   setInterval(tickClock, 1000);

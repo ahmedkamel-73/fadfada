@@ -6,7 +6,9 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   points INTEGER DEFAULT 0,
   role TEXT DEFAULT 'user',
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  banned INTEGER DEFAULT 0,
+  banned_at INTEGER
 );
 
 -- سجل إنشاء الحسابات بالـ IP: بديل رقم التليفون في منع الحسابات المتعددة.

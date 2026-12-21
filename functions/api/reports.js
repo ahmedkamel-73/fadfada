@@ -1,5 +1,5 @@
 import { body, cleanText, fail, json, preflight } from '../_lib/http.js';
-import { AuthError, requireUser } from '../_lib/auth.js';
+import { AuthError, requireActive } from '../_lib/auth.js';
 
 const REASONS = ['مضايق', 'شتيمة', 'تهديد', 'كلام سياسي', 'محتوى غير لائق'];
 
@@ -11,7 +11,7 @@ export async function onRequest({ request, env }) {
   if (request.method !== 'POST') return fail('method', 405);
 
   try {
-    const user = await requireUser(request, env);
+    const user = await requireActive(request, env);
     const data = await body(request);
     const postId = cleanText(data.postId, 64);
     const reason = REASONS.includes(data.reason) ? data.reason : 'غير محدد';

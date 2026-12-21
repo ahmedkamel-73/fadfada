@@ -276,3 +276,15 @@ textarea { width: 100%; min-height: 70px; border-radius: 14px; border: 1px solid
 .tab.active .badge { background: #FFD38A; color: #0F172A; }
 .row.fresh { border-color: rgba(221,51,51,.35); background: rgba(221,51,51,.05); }
 .new-chip { font-size: 10px; font-weight: 700; color: #d33; margin-inline-start: 4px; }
+
+/* ---------- أقسام لوحة الإدارة ---------- */
+.admin-nav { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.admin-tab { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; min-height: 36px; }
+.admin-tab.active { background: var(--ink); color: #FFD38A; border-color: var(--ink); }
+.search { width: 100%; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 10px 16px; font: inherit; font-size: 13px; outline: none; margin-bottom: 8px; }
+.user-row { flex-wrap: wrap; }
+.user-ava { width: 34px; height: 34px; border-radius: 50%; background: rgba(127,127,127,.15); display: grid; place-items: center; flex: none; }
+.user-actions { display: flex; gap: 4px; flex-wrap: wrap; width: 100%; }
+.tag { display: inline-block; font-size: 9px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(127,127,127,.18); margin-inline-start: 6px; vertical-align: 1px; }
+.tag.danger { background: rgba(221,51,51,.15); color: #d33; }
+.mini.danger { color: #d33; border-color: rgba(221,51,51,.35); }

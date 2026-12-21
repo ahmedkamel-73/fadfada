@@ -9,6 +9,33 @@ export async function onRequest({ request, env }) {
     await requireAdmin(request, env);
 
     if (request.method === 'GET') {
+      // قسم المستخدمين: بحث بالاسم، ومع كل واحد عدّاد بوستاته وحالته.
+      const wanted = new URL(request.url).searchParams.get('section');
+      if (wanted === 'users') {
+        const q = cleanText(new URL(request.url).searchParams.get('q'), 30);
+        const rows = await env.DB.prepare(
+          `SELECT u.id, u.username, u.emoji, u.points, u.role, u.created_at, u.banned,
+                  (SELECT COUNT(*) FROM posts p WHERE p.author_id = u.id) AS posts,
+                  (SELECT COUNT(*) FROM replies r WHERE r.user_id = u.id) AS replies
+             FROM users u
+            WHERE ?1 = '' OR u.username LIKE '%' || ?1 || '%'
+            ORDER BY u.created_at DESC LIMIT 200`,
+        ).bind(q).all();
+        return json({
+          users: (rows.results || []).map((row) => ({
+            id: row.id,
+            username: row.username,
+            emoji: row.emoji,
+            points: row.points || 0,
+            role: row.role,
+            createdAt: row.created_at,
+            banned: Boolean(row.banned),
+            posts: row.posts,
+            replies: row.replies,
+          })),
+        });
+      }
+
       // عدّاد صغير بس: التطبيق بيسأل عليه كل دقيقة عشان يشوف في بلاغ جديد ولا لأ.
       if (new URL(request.url).searchParams.get('badge') === '1') {
         const unseenOnly = await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE seen_at IS NULL').first();
@@ -94,6 +121,36 @@ export async function onRequest({ request, env }) {
       return json({ ok: true, newReports: unseen?.n || 0 });
     }
 
+    // ---------- إدارة المستخدمين ----------
+    if (['banUser', 'unbanUser', 'makeAdmin', 'deleteUser'].includes(action)) {
+      const userId = cleanText(data.userId, 64);
+      if (!userId) return fail('المستخدم مطلوب');
+      const target = await env.DB.prepare('SELECT id, username, role FROM users WHERE id = ?1').bind(userId).first();
+      if (!target) return fail('المستخدم مش موجود', 404);
+
+      // مفيش أدمن يحظر أو يمسح أدمن تاني — القاعدة هنا في السيرفر، مش في الواجهة بس.
+      if (target.role === 'admin' && (action === 'banUser' || action === 'deleteUser')) {
+        return fail('مش مسموح تحظر أو تمسح أدمن', 403);
+      }
+      if (action === 'banUser') {
+        await env.DB.prepare('UPDATE users SET banned = 1, banned_at = ?1 WHERE id = ?2')
+          .bind(Date.now(), userId).run();
+        return json({ ok: true, banned: true });
+      }
+      if (action === 'unbanUser') {
+        await env.DB.prepare('UPDATE users SET banned = 0, banned_at = NULL WHERE id = ?1')
+          .bind(userId).run();
+        return json({ ok: true, banned: false });
+      }
+      if (action === 'makeAdmin') {
+        await env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?1").bind(userId).run();
+        return json({ ok: true, role: 'admin' });
+      }
+      // مسح الحساب: بوستاته وردوده وتفاعلاته معاه.
+      await deleteAccount(env, target);
+      return json({ ok: true, deleted: true });
+    }
+
     const postId = cleanText(data.postId, 64);
     if (!postId) return fail('البوست مطلوب');
 
@@ -111,4 +168,53 @@ export async function onRequest({ request, env }) {
     if (error instanceof AuthError) return fail(error.message, error.status);
     return fail('حصل خطأ في السيرفر', 500);
   }
+}
+
+
+// مسح حساب: بوستاته، ردوده، ردود الناس على بوستاته، تفاعلاته، وبلاغاته.
+// بنمشي على الصفوف صف صف بالـ id — مفيش أي حذف شامل.
+async function deleteAccount(env, user) {
+  const posts = (await env.DB.prepare('SELECT id FROM posts WHERE author_id = ?1').bind(user.id).all()).results || [];
+  for (const post of posts) {
+    await env.DB.prepare('DELETE FROM posts WHERE id = ?1').bind(post.id).run();
+    await env.DB.prepare('DELETE FROM reports WHERE post_id = ?1').bind(post.id).run();
+    await env.DB.prepare('DELETE FROM replies WHERE post_id = ?1').bind(post.id).run();
+  }
+  await env.DB.prepare('DELETE FROM replies WHERE user_id = ?1').bind(user.id).run();
+  await env.DB.prepare('DELETE FROM reports WHERE reporter_id = ?1').bind(user.id).run();
+
+  // تفاعلاته: بتتشال من القوايم، والعدّادات بتنزل، ونقط صاحب البوست بتترجع.
+  const touched = (await env.DB.prepare(
+    "SELECT id, author_id, liked_by, hearted_by, coffeed_by FROM posts WHERE liked_by LIKE '%' || ?1 || '%' OR hearted_by LIKE '%' || ?1 || '%' OR coffeed_by LIKE '%' || ?1 || '%'",
+  ).bind(user.id).all()).results || [];
+  const POINTS = { liked_by: 1, hearted_by: 2, coffeed_by: 5 };
+  for (const post of touched) {
+    let pointsBack = 0;
+    const patch = {};
+    for (const [field, value] of Object.entries(POINTS)) {
+      let list = [];
+      try { list = JSON.parse(post[field] || '[]'); } catch { list = []; }
+      if (!list.includes(user.id)) continue;
+      const next = list.filter((id) => id !== user.id);
+      patch[field] = JSON.stringify(next);
+      pointsBack += value;
+    }
+    if (!Object.keys(patch).length) continue;
+    const liked = patch.liked_by ?? post.liked_by ?? '[]';
+    const hearted = patch.hearted_by ?? post.hearted_by ?? '[]';
+    const coffeed = patch.coffeed_by ?? post.coffeed_by ?? '[]';
+    await env.DB.prepare(
+      'UPDATE posts SET liked_by = ?1, hearted_by = ?2, coffeed_by = ?3, likes = ?4, hearts = ?5, coffees = ?6 WHERE id = ?7',
+    ).bind(
+      liked, hearted, coffeed,
+      JSON.parse(liked).length, JSON.parse(hearted).length, JSON.parse(coffeed).length,
+      post.id,
+    ).run();
+    if (pointsBack) {
+      await env.DB.prepare('UPDATE users SET points = MAX(0, points - ?1) WHERE id = ?2')
+        .bind(pointsBack, post.author_id).run();
+    }
+  }
+
+  await env.DB.prepare('DELETE FROM users WHERE id = ?1').bind(user.id).run();
 }

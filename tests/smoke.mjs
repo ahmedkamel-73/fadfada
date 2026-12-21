@@ -278,6 +278,53 @@ check('صاحب البوست يمسح الرد فعلاً', ownerDelete.status =
 const afterDelete = await call('/api/posts?limit=50');
 check('الرد اتشال من الساحة', !(afterDelete.data.posts.find((post) => post.id === postId)?.replies || []).length);
 
+console.log('— إدارة المستخدمين');
+const regE = await registerOrLogin(`تجربة هـ ${run}`, ip(12));
+const regF = await registerOrLogin(`تجربة و ${run}`, ip(13));
+const fPost = await call('/api/posts', { method: 'POST', token: regF.data.token, payload: { action: 'create', text: 'بوست صاحبه هيتشال' } });
+const fPostId = fPost.data.post.id;
+await call('/api/posts', { method: 'POST', token: regE.data.token, payload: { action: 'react', postId: fPostId, type: 'heart' } });
+
+const userList = await call('/api/admin?section=users', { token: adminToken });
+const sample = (userList.data.users || []).find((user) => user.id === regE.data.user.id);
+check('قايمة المستخدمين فيها الاسم والنقط والتاريخ والبوستات', Boolean(sample) && typeof sample.points === 'number' && Boolean(sample.createdAt) && typeof sample.posts === 'number' && sample.banned === false, JSON.stringify(sample));
+const searched = await call(`/api/admin?section=users&q=${encodeURIComponent(`تجربة هـ ${run}`)}`, { token: adminToken });
+check('البحث بالاسم بيضيّق القايمة', (searched.data.users || []).length === 1 && searched.data.users[0].id === regE.data.user.id);
+
+const banned = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'banUser', userId: regE.data.user.id } });
+check('الحظر بينجح', banned.status === 200 && banned.data.banned === true);
+const bannedWrite = await call('/api/posts', { method: 'POST', token: regE.data.token, payload: { action: 'create', text: 'محاولة من محظور' } });
+check('المحظور ميقدرش يكتب', bannedWrite.status === 403, JSON.stringify(bannedWrite.data));
+const bannedReply = await call('/api/replies', { method: 'POST', token: regE.data.token, payload: { action: 'create', postId: fPostId, text: 'رد من محظور' } });
+check('المحظور ميقدرش يرد', bannedReply.status === 403);
+const bannedRead = await call('/api/posts?limit=5', { token: regE.data.token });
+check('المحظور بيقرا عادي', bannedRead.status === 200 && Array.isArray(bannedRead.data.posts));
+
+await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'unbanUser', userId: regE.data.user.id } });
+const afterUnban = await call('/api/posts', { method: 'POST', token: regE.data.token, payload: { action: 'create', text: 'بعد رفع الحظر' } });
+check('بعد رفع الحظر بيكتب تاني', afterUnban.status === 200);
+
+const banAdmin = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'banUser', userId: adminLogin.data.user.id } });
+check('مفيش حظر لأدمن', banAdmin.status === 403, JSON.stringify(banAdmin.data));
+const deleteAdmin = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'deleteUser', userId: adminLogin.data.user.id } });
+check('مفيش مسح لأدمن', deleteAdmin.status === 403);
+
+const promoted = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'makeAdmin', userId: regF.data.user.id } });
+check('الترقية لأدمن بتشتغل', promoted.status === 200 && promoted.data.role === 'admin');
+const fNowAdmin = await call('/api/admin', { token: regF.data.token });
+check('المُرقّى بيوصل للوحة فعلاً', fNowAdmin.status === 200 && Boolean(fNowAdmin.data.stats));
+const demotedCheck = await call('/api/admin', { method: 'POST', token: regF.data.token, payload: { action: 'banUser', userId: regE.data.user.id } });
+check('الأدمن الجديد بيقدر يحظر', demotedCheck.status === 200);
+await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'unbanUser', userId: regE.data.user.id } });
+
+const deleted = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'deleteUser', userId: regE.data.user.id } });
+check('مسح الحساب بينجح', deleted.status === 200 && deleted.data.deleted === true);
+const feedAfterDelete = await call('/api/posts?limit=50');
+const fPostAfter = feedAfterDelete.data.posts.find((post) => post.id === fPostId);
+check('تفاعل الحساب الممسوح اتشال من البوستات', fPostAfter?.hearts === 0, JSON.stringify({ hearts: fPostAfter?.hearts }));
+const usersAfter = await call('/api/admin?section=users', { token: adminToken });
+check('الحساب الممسوح مش في القايمة', !(usersAfter.data.users || []).some((user) => user.id === regE.data.user.id));
+
 console.log('— الحذف');
 const delOther = await call('/api/posts', { method: 'POST', token: tokenB, payload: { action: 'delete', postId } });
 check('متقدرش تمسح بوست غيرك', delOther.status === 403);

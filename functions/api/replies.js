@@ -1,5 +1,5 @@
 import { body, cleanText, fail, json, preflight } from '../_lib/http.js';
-import { AuthError, currentUser, requireUser } from '../_lib/auth.js';
+import { AuthError, currentUser, requireActive } from '../_lib/auth.js';
 
 const MAX = 60;
 
@@ -22,7 +22,7 @@ export async function onRequest({ request, env }) {
     }
 
     if (request.method !== 'POST') return fail('method', 405);
-    const user = await requireUser(request, env);
+    const user = await requireActive(request, env);
     const data = await body(request);
     const action = cleanText(data.action, 20);
 

@@ -1,5 +1,5 @@
 import { body, cleanText, fail, json, preflight } from '../_lib/http.js';
-import { AuthError, currentUser, requireUser } from '../_lib/auth.js';
+import { AuthError, currentUser, requireActive } from '../_lib/auth.js';
 import { isHighlighted, rankFor } from '../_lib/rank.js';
 import { nextCairoMorning } from '../_lib/time.js';
 import { currentQuestion } from '../_lib/questions.js';
@@ -161,7 +161,7 @@ export async function onRequest({ request, env }) {
 
     if (request.method !== 'POST') return fail('method', 405);
 
-    const user = await requireUser(request, env);
+    const user = await requireActive(request, env);
     const data = await body(request);
     const action = cleanText(data.action, 20);
 
