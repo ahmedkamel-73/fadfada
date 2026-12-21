@@ -8,9 +8,10 @@ function check(name, condition, extra = '') {
   else { failed += 1; console.log(`  ✗ ${name} ${extra}`); }
 }
 
-async function call(path, { method = 'GET', token, payload } = {}) {
+async function call(path, { method = 'GET', token, payload, ip } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (ip) headers['CF-Connecting-IP'] = ip;
   const response = await fetch(`${BASE}${path}`, {
     method, headers, body: payload ? JSON.stringify(payload) : undefined,
   });
@@ -18,15 +19,19 @@ async function call(path, { method = 'GET', token, payload } = {}) {
   return { status: response.status, data };
 }
 
-// أرقام وأسماء ثابتة وواضحة إنها تجربة. لو الحساب موجود من تشغيل قديم، بندخل عليه.
-const phoneA = '01000000001';
-const phoneB = '01100000002';
-const phoneC = '01200000003';
+// أسماء تجربة، وكل تشغيل بياخد لاحقة خاصة بيه عشان الأسماء ميتعارضوش.
+const run = Date.now().toString(36).slice(-4);
+const nameA = `تجربة أ ${run}`;
+const nameB = `تجربة ب ${run}`;
+const nameC = `تجربة ج ${run}`;
+const ip = (n) => `10.${run.length}${n}.${(Date.now() % 200) + n}.${n}`;
 
-async function registerOrLogin(phone, username) {
-  const created = await call('/api/auth', { method: 'POST', payload: { action: 'register', phone, password: 'secret1234', username, emoji: '✨' } });
+async function registerOrLogin(username, address) {
+  const created = await call('/api/auth', {
+    method: 'POST', ip: address, payload: { action: 'register', username, password: 'secret1234', emoji: '✨' },
+  });
   if (created.status === 200) return created;
-  return call('/api/auth', { method: 'POST', payload: { action: 'login', phone, password: 'secret1234' } });
+  return call('/api/auth', { method: 'POST', payload: { action: 'login', username, password: 'secret1234' } });
 }
 
 console.log('— قراءة الساحة');
@@ -37,18 +42,61 @@ check('مفيش أي رقم تليفون في رد الساحة', !phonePattern.
 check('مفيش أي معرّف مستخدم داخلي في الرد', !JSON.stringify(publicFeed.data).includes('author_id'));
 
 console.log('— التسجيل والدخول');
-const regA = await registerOrLogin(phoneA, 'تجربة أ');
-check('تسجيل مستخدم جديد', regA.status === 200 && Boolean(regA.data.token), JSON.stringify(regA.data));
+const regA = await registerOrLogin(nameA, ip(1));
+check('تسجيل بالاسم والباسورد', regA.status === 200 && Boolean(regA.data.token), JSON.stringify(regA.data));
 const tokenA = regA.data.token;
 
-const dupA = await call('/api/auth', { method: 'POST', payload: { action: 'register', phone: phoneA, password: 'secret1234', username: 'تجربة تانية' } });
-check('نفس الرقم ميتسجلش مرتين', dupA.status === 409);
+const dupA = await call('/api/auth', {
+  method: 'POST', ip: ip(2), payload: { action: 'register', username: nameA, password: 'secret1234' },
+});
+check('نفس الاسم ميتسجلش مرتين', dupA.status === 409, JSON.stringify(dupA.data));
+check('فيه بدائل متاحة للاسم المتاخد', Array.isArray(dupA.data.suggestions) && dupA.data.suggestions.length > 0, JSON.stringify(dupA.data));
+const pick = (dupA.data.suggestions || [])[0];
+const takePick = pick
+  ? await call('/api/auth', { method: 'POST', ip: ip(3), payload: { action: 'register', username: pick, password: 'secret1234' } })
+  : { status: 0 };
+check('الاسم المقترح بيشتغل فعلاً', takePick.status === 200, JSON.stringify(takePick.data));
 
-const badPass = await call('/api/auth', { method: 'POST', payload: { action: 'login', phone: phoneA, password: 'wrongpass1' } });
+const reserved = await call('/api/auth', {
+  method: 'POST', ip: ip(4), payload: { action: 'register', username: 'أدمن', password: 'secret1234' },
+});
+check('اسم الأدمن محجوز', reserved.status === 409);
+
+const shortName = await call('/api/auth', {
+  method: 'POST', ip: ip(5), payload: { action: 'register', username: 'أ', password: 'secret1234' },
+});
+check('الاسم القصير مرفوض', shortName.status === 400);
+
+const weirdName = await call('/api/auth', {
+  method: 'POST', ip: ip(6), payload: { action: 'register', username: 'a@b<script>', password: 'secret1234' },
+});
+check('الاسم بحروف غريبة مرفوض', weirdName.status === 400);
+
+const badPass = await call('/api/auth', { method: 'POST', payload: { action: 'login', username: nameA, password: 'wrongpass1' } });
 check('باسورد غلط بيترفض', badPass.status === 401);
+const noUser = await call('/api/auth', { method: 'POST', payload: { action: 'login', username: 'مفيش حد كده', password: 'secret1234' } });
+check('اسم مش موجود بيترفض', noUser.status === 401);
 
-const shortPass = await call('/api/auth', { method: 'POST', payload: { action: 'register', phone: '01500000009', password: '123' } });
+const shortPass = await call('/api/auth', {
+  method: 'POST', ip: ip(7), payload: { action: 'register', username: `قصير ${run}`, password: '123' },
+});
 check('باسورد قصير بيترفض', shortPass.status === 400);
+
+const caseName = `Tester${run}`;
+await call('/api/auth', { method: 'POST', ip: ip(8), payload: { action: 'register', username: caseName, password: 'secret1234' } });
+const caseLogin = await call('/api/auth', { method: 'POST', payload: { action: 'login', username: caseName.toLowerCase(), password: 'secret1234' } });
+check('الدخول مش حساس لحالة الحروف', caseLogin.status === 200, JSON.stringify(caseLogin.data));
+
+console.log('— حد الإنشاء من نفس العنوان');
+let lastSignup = 0;
+const sameIp = `172.${(Date.now() % 250) + 1}.0.9`;
+for (let i = 0; i < 4; i += 1) {
+  const attempt = await call('/api/auth', {
+    method: 'POST', ip: sameIp, payload: { action: 'register', username: `حد ${run} ${i}`, password: 'secret1234' },
+  });
+  lastSignup = attempt.status;
+}
+check('بعد ٣ حسابات من نفس الـ IP بيترفض', lastSignup === 429, `آخر حالة ${lastSignup}`);
 
 console.log('— الكتابة محتاجة توكن');
 const anonPost = await call('/api/posts', { method: 'POST', payload: { action: 'create', text: 'من غير توكن' } });
@@ -65,7 +113,7 @@ console.log('— الرياكشن والنقط');
 const selfReact = await call('/api/posts', { method: 'POST', token: tokenA, payload: { action: 'react', postId, type: 'heart' } });
 check('متقدرش تتفاعل مع بوستك', selfReact.status === 403);
 
-const regB = await registerOrLogin(phoneB, 'تجربة ب');
+const regB = await registerOrLogin(nameB, ip(9));
 const tokenB = regB.data.token;
 const reactB = await call('/api/posts', { method: 'POST', token: tokenB, payload: { action: 'react', postId, type: 'heart' } });
 check('مستخدم تاني بيتفاعل', reactB.status === 200 && reactB.data.counts.hearts === 1, JSON.stringify(reactB.data));
@@ -90,7 +138,7 @@ console.log('— الأدمن');
 const adminDenied = await call('/api/admin', { token: tokenB });
 check('مستخدم عادي ممنوع من اللوحة', adminDenied.status === 403);
 
-const adminLogin = await call('/api/auth', { method: 'POST', payload: { action: 'login', phone: '01013200000', password: process.env.ADMIN_PASSWORD || 'fadfada-admin-2026' } });
+const adminLogin = await call('/api/auth', { method: 'POST', payload: { action: 'login', username: process.env.ADMIN_NAME || 'أدمن', password: process.env.ADMIN_PASSWORD || 'fadfada-admin-2026' } });
 check('دخول الأدمن', adminLogin.status === 200 && adminLogin.data.user?.role === 'admin', JSON.stringify(adminLogin.data));
 const adminToken = adminLogin.data.token;
 
@@ -145,7 +193,7 @@ const delOwn = await call('/api/posts', { method: 'POST', token: tokenA, payload
 check('صاحب البوست يمسحه', delOwn.status === 200);
 
 console.log('— حدود الكتابة');
-const regC = await registerOrLogin(phoneC, 'تجربة ج');
+const regC = await registerOrLogin(nameC, ip(10));
 const tokenC = regC.data.token;
 let lastStatus = 0;
 for (let i = 0; i < 6; i += 1) {

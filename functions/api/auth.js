@@ -1,10 +1,53 @@
-import { body, cleanText, fail, json, PHONES, EMOJIS, preflight } from '../_lib/http.js';
+import { body, cleanText, fail, json, EMOJIS, preflight } from '../_lib/http.js';
 import { currentUser, hashPassword, signToken, verifyPassword } from '../_lib/auth.js';
 
 const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const SIGNUPS_PER_HOUR = Number(globalThis.SIGNUPS_PER_HOUR || 3) || 3;
+
+// الاسم اللي بيتكتب في الساحة. عربي أو إنجليزي أو أرقام، ومسافة وشرطة ونقطة.
+const NAME_SHAPE = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,19}$/u;
+
+// أسماء محجوزة: محدش يسجل باسم الأدمن ولا بحاجة تشبهه.
+const RESERVED = ['ادمن', 'أدمن', 'admin', 'administrator', 'الادارة', 'الإدارة', 'ففضة', 'فضفضه', 'فادفادا'];
+
+function clientIp(request) {
+  const raw = request.headers.get('CF-Connecting-IP')
+    || request.headers.get('x-forwarded-for')
+    || 'local';
+  return String(raw).split(',')[0].trim().slice(0, 60) || 'local';
+}
 
 function publicUser(row) {
   return { id: row.id, username: row.username, emoji: row.emoji, points: row.points, role: row.role };
+}
+
+async function findByName(env, username) {
+  return env.DB.prepare('SELECT * FROM users WHERE username = ?1 COLLATE NOCASE').bind(username).first();
+}
+
+async function isFree(env, username) {
+  if (RESERVED.includes(username.trim().toLowerCase())) return false;
+  return !(await findByName(env, username));
+}
+
+// بدائل جاهزة لو الاسم متاخد — بنختار أسماء متاحة فعلاً.
+async function suggestionsFor(env, base) {
+  const out = [];
+  const stem = base.slice(0, 16);
+  for (let n = 2; n <= 9 && out.length < 3; n += 1) {
+    const candidate = `${stem}${n}`;
+    if (await isFree(env, candidate)) out.push(candidate);
+  }
+  if (out.length < 3) {
+    const tails = ['_', '.', 'x', 'جديد'];
+    for (const tail of tails) {
+      const candidate = `${stem}${tail}`.slice(0, 20);
+      if (out.length >= 3) break;
+      if (await isFree(env, candidate)) out.push(candidate);
+    }
+  }
+  return out;
 }
 
 export async function onRequest({ request, env }) {
@@ -20,38 +63,59 @@ export async function onRequest({ request, env }) {
 
   const data = await body(request);
   const action = cleanText(data.action, 20);
-  const phone = cleanText(data.phone, 11);
+  const username = cleanText(data.username, 20);
   const password = String(data.password ?? '');
 
-  if (!PHONES.test(phone)) return fail('رقم التليفون غلط');
-  if (password.length < 8) return fail('الباسورد لازم ٨ حروف على الأقل');
-
-  const existing = await env.DB.prepare('SELECT * FROM users WHERE phone = ?1').bind(phone).first();
-
   if (action === 'register') {
-    if (existing) return fail('الرقم ده متسجل قبل كده، سجل دخول', 409);
-    const username = cleanText(data.username, 20);
-    if (username.length < 2) return fail('الاسم قصير');
-    const emoji = EMOJIS.includes(data.emoji) ? data.emoji : '✨';
-    const taken = await env.DB.prepare('SELECT id FROM users WHERE username = ?1').bind(username).first();
-    if (taken) return fail('الاسم موجود، جرب اسم تاني', 409);
+    if (username.length < 2) return fail('الاسم قصير، اكتب حاجتين على الأقل');
+    if (!NAME_SHAPE.test(username)) return fail('الاسم فيه حروف مش مسموحة. خليه عربي أو إنجليزي وأرقام');
+    if (password.length < 8) return fail('الباسورد لازم ٨ حروف على الأقل');
+    if (RESERVED.includes(username.toLowerCase())) return fail('الاسم ده محجوز، اختار غيره', 409);
 
+    // حد الإنشاء من نفس العنوان: الرقم كان هو اللي بيمنع الحسابات المتعددة.
+    const ip = clientIp(request);
+    const recent = await env.DB.prepare(
+      'SELECT COUNT(*) AS n FROM signup_ips WHERE ip = ?1 AND created_at > ?2',
+    ).bind(ip, Date.now() - HOUR).first();
+    if ((recent?.n || 0) >= SIGNUPS_PER_HOUR) {
+      return fail('عملت حسابات كتير من نفس المكان. جرب بعد شوية', 429);
+    }
+
+    if (!(await isFree(env, username))) {
+      return json({
+        error: 'الاسم ده متاخد',
+        suggestions: await suggestionsFor(env, username),
+      }, 409);
+    }
+
+    const emoji = EMOJIS.includes(data.emoji) ? data.emoji : '✨';
     const id = crypto.randomUUID();
     const now = Date.now();
-    await env.DB.prepare(
-      'INSERT INTO users (id, phone, username, emoji, password_hash, points, role, created_at, consent_at) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8)',
-    ).bind(id, phone, username, emoji, await hashPassword(password), 'user', now, now).run();
+    try {
+      await env.DB.prepare(
+        'INSERT INTO users (id, username, emoji, password_hash, points, role, created_at) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6)',
+      ).bind(id, username, emoji, await hashPassword(password), 'user', now).run();
+    } catch {
+      // اتنين سجلوا نفس الاسم في نفس اللحظة: القيد في الداتابيز هو اللي بيحكم.
+      return json({
+        error: 'الاسم ده متاخد',
+        suggestions: await suggestionsFor(env, username),
+      }, 409);
+    }
+    await env.DB.prepare('INSERT INTO signup_ips (ip, created_at) VALUES (?1, ?2)').bind(ip, now).run();
 
     const token = await signToken({ sub: id, exp: now + 30 * DAY }, env.JWT_SECRET);
     return json({ user: { id, username, emoji, points: 0, role: 'user' }, token });
   }
 
   if (action === 'login') {
-    if (!existing) return fail('الرقم أو الباسورد غلط', 401);
-    const ok = await verifyPassword(password, existing.password_hash);
-    if (!ok) return fail('الرقم أو الباسورد غلط', 401);
-    const token = await signToken({ sub: existing.id, exp: Date.now() + 30 * DAY }, env.JWT_SECRET);
-    return json({ user: publicUser(existing), token });
+    if (!username || !password) return fail('اكتب اسمك والباسورد');
+    const user = await findByName(env, username);
+    if (!user) return fail('الاسم أو الباسورد غلط', 401);
+    const ok = await verifyPassword(password, user.password_hash);
+    if (!ok) return fail('الاسم أو الباسورد غلط', 401);
+    const token = await signToken({ sub: user.id, exp: Date.now() + 30 * DAY }, env.JWT_SECRET);
+    return json({ user: publicUser(user), token });
   }
 
   return fail('action غلط');

@@ -82,7 +82,7 @@ export async function currentUser(request, env) {
   const payload = await verifyToken(token, env.JWT_SECRET);
   if (!payload || !payload.sub) return null;
   const row = await env.DB.prepare(
-    'SELECT id, phone, username, emoji, points, role FROM users WHERE id = ?1',
+    'SELECT id, username, emoji, points, role FROM users WHERE id = ?1',
   ).bind(payload.sub).first();
   return row || null;
 }

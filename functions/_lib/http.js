@@ -27,5 +27,4 @@ export function cleanText(value, max) {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
 }
 
-export const PHONES = /^01[0125][0-9]{8}$/;
 export const EMOJIS = ['✨', '🌙', '☕', '🌿', '🔥', '💜', '🌌', '🛡️'];

@@ -1,15 +1,21 @@
 -- فضفضة — المخطط. لا يوجد جدول سحب: النقط مكانة فقط.
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
-  phone TEXT UNIQUE NOT NULL,
   username TEXT UNIQUE NOT NULL,
   emoji TEXT DEFAULT '✨',
   password_hash TEXT NOT NULL,
   points INTEGER DEFAULT 0,
   role TEXT DEFAULT 'user',
-  created_at INTEGER NOT NULL,
-  consent_at INTEGER
+  created_at INTEGER NOT NULL
 );
+
+-- سجل إنشاء الحسابات بالـ IP: بديل رقم التليفون في منع الحسابات المتعددة.
+CREATE TABLE IF NOT EXISTS signup_ips (
+  ip TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_signup_ips ON signup_ips(ip, created_at);
 
 CREATE TABLE IF NOT EXISTS posts (
   id TEXT PRIMARY KEY,

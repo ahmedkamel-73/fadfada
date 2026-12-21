@@ -85,18 +85,14 @@
     </div>
 
     <form id="authForm" class="auth-form">
-      <input id="phoneInput" inputmode="numeric" maxlength="11" placeholder="رقم التليفون 01xxxxxxxxx" autocomplete="username">
-      <input id="nameInput" maxlength="20" placeholder="اسمك المستعار" class="hidden" autocomplete="nickname">
+      <input id="nameInput" maxlength="20" placeholder="اسمك في الساحة" autocomplete="username">
       <input id="passwordInput" type="password" placeholder="الباسورد (٨ حروف على الأقل)" autocomplete="current-password">
       <div id="regEmojis" class="emojis hidden"></div>
-      <label id="consentRow" class="consent hidden">
-        <input type="checkbox" id="consentBox">
-        <span>موافق إن رقمي يتخزن لتسجيل الدخول بس، ومش هيظهر لأي حد. <a href="/privacy.html" target="_blank">الخصوصية</a></span>
-      </label>
       <div id="loginError" class="error hidden"></div>
+      <div id="suggestRow" class="suggest hidden"></div>
       <button class="primary" type="submit" id="authSubmit">دخول</button>
     </form>
-    <div class="sheet-foot">رقم واحد = حساب واحد • الباسورد بيحمي حسابك</div>
+    <div class="sheet-foot">اسم واحد = حساب واحد • مفيش رقم تليفون ولا إيميل • <a href="/privacy.html" target="_blank">الخصوصية</a></div>
   </div>
 </div>
 

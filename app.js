@@ -89,7 +89,11 @@ async function api(path, { method = 'GET', payload } = {}) {
     openLogin();
     throw new Error('الجلسة خلصت، سجل دخول تاني');
   }
-  if (!response.ok) throw new Error(data.error || 'حصل خطأ، جرب تاني');
+  if (!response.ok) {
+    const problem = new Error(data.error || 'حصل خطأ، جرب تاني');
+    if (Array.isArray(data.suggestions)) problem.suggestions = data.suggestions;
+    throw problem;
+  }
   return data;
 }
 
@@ -126,9 +130,9 @@ function setMode(mode) {
   const register = mode === 'register';
   $('tabLogin').classList.toggle('active', !register);
   $('tabRegister').classList.toggle('active', register);
-  $('nameInput').classList.toggle('hidden', !register);
   $('regEmojis').classList.toggle('hidden', !register);
-  $('consentRow').classList.toggle('hidden', !register);
+  $('nameInput').placeholder = register ? 'اسمك في الساحة' : 'اسمك';
+  $('suggestRow').classList.add('hidden');
   $('authSubmit').textContent = register ? 'أنشئ حساب' : 'دخول';
   $('passwordInput').autocomplete = register ? 'new-password' : 'current-password';
   $('loginError').classList.add('hidden');
@@ -155,7 +159,7 @@ function buildEmojiPickers() {
 async function submitAuth(event) {
   event.preventDefault();
   if (state.busy) return;
-  const phone = $('phoneInput').value.trim();
+  const username = $('nameInput').value.trim();
   const password = $('passwordInput').value;
   const error = $('loginError');
   error.classList.add('hidden');
@@ -163,11 +167,8 @@ async function submitAuth(event) {
   $('authSubmit').disabled = true;
   try {
     const payload = state.mode === 'register'
-      ? { action: 'register', phone, password, username: $('nameInput').value.trim(), emoji: state.regEmoji }
-      : { action: 'login', phone, password };
-    if (state.mode === 'register' && !$('consentBox').checked) {
-      throw new Error('لازم توافق على تخزين الرقم');
-    }
+      ? { action: 'register', username, password, emoji: state.regEmoji }
+      : { action: 'login', username, password };
     const data = await api('/api/auth', { method: 'POST', payload });
     state.token = data.token;
     state.user = data.user;
@@ -178,10 +179,21 @@ async function submitAuth(event) {
   } catch (err) {
     error.textContent = err.message;
     error.classList.remove('hidden');
+    showSuggestions(err.suggestions);
   } finally {
     state.busy = false;
     $('authSubmit').disabled = false;
   }
+}
+
+// بدائل الاسم لو متاخد: المستخدم يختار منها، مش إحنا نغيّر اسمه.
+function showSuggestions(list) {
+  const row = $('suggestRow');
+  if (!Array.isArray(list) || !list.length) { row.classList.add('hidden'); return; }
+  row.innerHTML = `<span class="suggest-label">أسماء متاحة:</span>${list.map((name) => (
+    `<button type="button" class="suggest-chip" data-suggest="${esc(name)}">${esc(name)}</button>`
+  )).join('')}`;
+  row.classList.remove('hidden');
 }
 
 function openLogin() { $('login').classList.remove('hidden'); }
@@ -525,7 +537,7 @@ async function sharePost(postId) {
 function renderMine() {
   const panel = $('mine');
   if (!state.user) {
-    panel.innerHTML = '<div class="card">سجل برقمك عشان تشوف خواطرك.</div>';
+    panel.innerHTML = '<div class="card">سجل باسمك عشان تشوف خواطرك.</div>';
     return;
   }
   const points = state.user.points || 0;
@@ -743,6 +755,11 @@ function bindEvents() {
     else if (target.dataset.confirm) await removePost(target.dataset.confirm);
     else if (target.dataset.cancel) target.closest('.confirm-row')?.remove();
     else if (target.dataset.more) await loadMore();
+    else if (target.dataset.suggest) {
+      $('nameInput').value = target.dataset.suggest;
+      $('suggestRow').classList.add('hidden');
+      $('loginError').classList.add('hidden');
+    }
     else if (target.dataset.share) sharePost(target.dataset.share);
     else if (target.dataset.restore) {
       await api('/api/admin', { method: 'POST', payload: { action: 'restoreAds', postId: target.dataset.restore } });
