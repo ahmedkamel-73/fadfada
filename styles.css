@@ -320,7 +320,7 @@ body.update-open { padding-top: 44px; }
 
 /* ---------- الساحة الفاضية ---------- */
 .empty-state { padding: 22px 8px 8px; text-align: center; }
-.empty-pitch { font-size: 16px; line-height: 2; font-weight: 600; color: var(--fg); margin: 0 auto 18px; max-width: 460px; }
+.empty-pitch { font-size: 17px; line-height: 1.95; font-weight: 700; color: var(--fg); margin: 0 auto 20px; max-width: 520px; }
 .write-now { border: 0; border-radius: 999px; padding: 14px 34px; font: inherit; font-size: 15px; font-weight: 700;
   background: #0F172A; color: #FFF8E7; cursor: pointer; box-shadow: 0 8px 22px rgba(15,23,42,.18); }
 .write-now:active { transform: translateY(1px); }

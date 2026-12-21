@@ -1,5 +1,5 @@
 // الكاش بيتحدّث: الصفحة والملفات الثابتة network-first (عشان أي نشر يوصل فورًا)، والكاش احتياطي لو النت قطع، والـ API عمره ما بيتخزن.
-const CACHE = 'fadfada-55ef684965';
+const CACHE = 'fadfada-3aaa6d3db0';
 const STATIC = ['/styles.css', '/app.js', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/og.png'];
 
 self.addEventListener('install', (event) => {
