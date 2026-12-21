@@ -722,7 +722,7 @@ function askDelete(postId) {
   const inside = document.querySelector(`[data-post-id="${postId}"] .body`);
   const row = document.createElement('div');
   row.className = 'confirm-row';
-  row.innerHTML = `<span>تمسح البوست؟</span>
+  row.innerHTML = `<span>أتحذف المنشور؟</span>
     <button class="mini danger" data-confirm="${esc(postId)}" type="button">امسح</button>
     <button class="mini" data-cancel="1" type="button">إلغاء</button>`;
   if (inside) {
@@ -910,7 +910,7 @@ let searchTimer = null;
 const ADMIN_SECTIONS = [
   { key: 'overview', label: 'نظرة عامة' },
   { key: 'users', label: 'المستخدمين' },
-  { key: 'posts', label: 'البوستات' },
+  { key: 'posts', label: 'المنشورات' },
   { key: 'reports', label: 'البلاغات' },
   { key: 'questions', label: 'الأسئلة' },
   { key: 'ads', label: 'الإعلانات' },
@@ -925,7 +925,7 @@ function adminNav(active) {
 function adminStatsCard(stats) {
   return `<div class="card">
       <div class="stats">
-        <div class="stat"><b>${esc(arabicDigits(stats.posts))}</b><span>بوست</span></div>
+        <div class="stat"><b>${esc(arabicDigits(stats.posts))}</b><span>منشور</span></div>
         <div class="stat"><b>${esc(arabicDigits(stats.users))}</b><span>مستخدم</span></div>
         <div class="stat"><b>${esc(arabicDigits(stats.flagged))}</b><span>متبلّغ عنه</span></div>
       </div>
@@ -939,7 +939,7 @@ function adminOverviewCard(overview) {
   const max = Math.max(1, ...days.map((day) => Math.max(day.posts, day.users, day.replies, day.reactions)));
   const bars = days.map((day) => `<div class="chart-day">
       <div class="chart-bars">
-        <span class="bar posts" style="height:${Math.round((day.posts / max) * 100)}%" title="بوستات: ${day.posts}"></span>
+        <span class="bar posts" style="height:${Math.round((day.posts / max) * 100)}%" title="منشورات: ${day.posts}"></span>
         <span class="bar users" style="height:${Math.round((day.users / max) * 100)}%" title="مستخدمين: ${day.users}"></span>
         <span class="bar replies" style="height:${Math.round((day.replies / max) * 100)}%" title="ردود: ${day.replies}"></span>
         <span class="bar reactions" style="height:${Math.round(((day.reactions || 0) / max) * 100)}%" title="تفاعلات: ${day.reactions || 0}"></span>
@@ -951,7 +951,7 @@ function adminOverviewCard(overview) {
       <h3>آخر ٧ أيام</h3>
       <div class="chart">${bars}</div>
       <div class="chart-legend">
-        <span><i class="dot posts"></i> بوستات</span>
+        <span><i class="dot posts"></i> منشورات</span>
         <span><i class="dot users"></i> مستخدمين جداد</span>
         <span><i class="dot replies"></i> ردود</span>
         <span><i class="dot reactions"></i> تفاعلات</span>
@@ -960,7 +960,7 @@ function adminOverviewCard(overview) {
     <div class="card">
       <h3>الإجمالي</h3>
       <div class="stats stats-4">
-        <div class="stat"><b>${esc(arabicDigits(totals.posts || 0))}</b><span>بوست</span></div>
+        <div class="stat"><b>${esc(arabicDigits(totals.posts || 0))}</b><span>منشور</span></div>
         <div class="stat"><b>${esc(arabicDigits(totals.users || 0))}</b><span>مستخدم</span></div>
         <div class="stat"><b>${esc(arabicDigits(totals.reactions || 0))}</b><span>تفاعل</span></div>
         <div class="stat"><b>${esc(arabicDigits(totals.replies || 0))}</b><span>رد</span></div>
@@ -983,7 +983,7 @@ function adminUsersCard(users, query) {
             <b>${esc(user.username)}</b>
             ${isAdmin ? '<span class="tag">أدمن</span>' : ''}
             ${user.banned ? '<span class="tag danger">محظور</span>' : ''}
-            <div class="small">${esc(arabicDigits(user.points))} نقطة • ${esc(arabicDigits(user.posts))} بوست • ${esc(arabicDigits(user.replies))} رد • من ${esc(joined)}</div>
+            <div class="small">${esc(arabicDigits(user.points))} نقطة • ${esc(arabicDigits(user.posts))} منشور • ${esc(arabicDigits(user.replies))} رد • من ${esc(joined)}</div>
           </div>
           <div class="user-actions">
             ${isAdmin ? '' : `<button class="mini" data-user-action="${user.banned ? 'unbanUser' : 'banUser'}" data-user-id="${esc(user.id)}" data-user-name="${esc(user.username)}" type="button">${user.banned ? 'رفع الحظر' : 'حظر'}</button>`}
@@ -999,7 +999,7 @@ function adminUsersCard(users, query) {
 function adminPostsCard(posts, query) {
   const list = posts || [];
   return `<div class="card">
-      <h3>البوستات (${esc(arabicDigits(list.length))})</h3>
+      <h3>المنشورات (${esc(arabicDigits(list.length))})</h3>
       <input id="postSearch" class="search" placeholder="ابحث في النص أو اسم الكاتب" value="${esc(query || '')}" autocomplete="off">
       <div class="list">${list.length ? list.map((post) => {
         const when = new Date(post.timestamp).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -1144,7 +1144,7 @@ async function adminUserAction(action, userId, name) {
     if (!row) return;
     const confirm = document.createElement('div');
     confirm.className = 'confirm-row';
-    confirm.innerHTML = `<span>تمسح حساب «${esc(name || '')}» وكل بوستاته وردوده؟</span>
+    confirm.innerHTML = `<span>تمسح حساب «${esc(name || '')}» وكل منشوراته وردوده؟</span>
       <button class="mini danger" data-confirm-user="deleteUser" data-user-id="${esc(userId)}" type="button">امسح</button>
       <button class="mini" data-cancel-user="1" type="button">إلغاء</button>`;
     row.insertAdjacentElement('afterend', confirm);
