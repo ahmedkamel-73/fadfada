@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>فضفضة</title>
 <meta name="theme-color" content="#0F172A">
-<meta name="description" content="فضفضة — مساحة مجهولة تكتب فيها الكلام اللي مش بتقوله لحد. اقرأ من غير ما تسجل.">
+<meta name="description" content="فضفضة — مساحة مجهولة تكتب فيها ما لا تقوله لأحد. اقرأ دون تسجيل.">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13,8 +13,8 @@
 <!--og:start-->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="فضفضة">
-<meta property="og:title" content="فضفضة — الكلام اللي مش بتقوله لحد">
-<meta property="og:description" content="مساحة مجهولة تكتب فيها اللي جواك، وتقرا اللي ناس تانية كتبته. اقرأ من غير ما تسجل.">
+<meta property="og:title" content="فضفضة — الكلام الذي لا تقوله لأحد">
+<meta property="og:description" content="مساحة مجهولة تكتب فيها ما في داخلك، وتقرأ ما كتبه آخرون. اقرأ دون تسجيل.">
 <meta property="og:image" content="https://fadfada-9uh.pages.dev/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -27,7 +27,7 @@
 <div class="blobs" aria-hidden="true"><div id="blob1"></div><div id="blob2"></div></div>
 
 <div id="updateBar" class="update-bar hidden" role="status">
-  <span>في نسخة جديدة من فضفضة</span>
+  <span>تتوفر نسخة جديدة من فضفضة</span>
   <button id="updateNow" type="button">حدّث</button>
   <button id="updateLater" class="update-x" type="button" aria-label="بعدين">×</button>
 </div>
@@ -44,19 +44,19 @@
 
 <main class="wrap">
   <div id="installBar" class="install-bar hidden">
-    <span class="install-txt">خلي فضفضة على شاشتك</span>
-    <button id="installBtn" class="install-go" type="button">ضيفها</button>
+    <span class="install-txt">ثبّت فضفضة على شاشتك</span>
+    <button id="installBtn" class="install-go" type="button">أضِفها</button>
     <button id="installNo" class="install-no" type="button" aria-label="قفل التنبيه">×</button>
   </div>
   <div id="adTop" class="ad-slot hidden" data-slot="top_feed"></div>
   <div id="guestBar" class="guest-bar hidden">
-    <span>اقرأ براحتك. لو عايز تكتب، اعمل حساب في ثانية.</span>
-    <button id="guestBtn" class="guest-go" type="button">سجل</button>
+    <span>اقرأ كما تشاء. إن أردت الكتابة، أنشئ حسابًا في ثوانٍ.</span>
+    <button id="guestBtn" class="guest-go" type="button">إنشاء حساب</button>
   </div>
 
   <form id="composer" class="composer hidden">
     <div class="emojis" id="emojis"></div>
-    <input id="postText" maxlength="180" placeholder="فضفض من قلبك.." autocomplete="off" aria-label="نص البوست">
+    <input id="postText" maxlength="180" placeholder="عبّر عمّا في قلبك.." autocomplete="off" aria-label="نص المنشور">
     <span id="charCount" class="char-count" aria-hidden="true"></span>
     <button class="send" type="submit" aria-label="انشر"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12L20 4l-5.5 16-3.2-6.6z"/></svg></button>
   </form>
@@ -93,14 +93,14 @@
 
     <form id="authForm" class="auth-form">
       <input id="nameInput" maxlength="20" placeholder="اسمك في الساحة" autocomplete="username">
-      <input id="passwordInput" type="password" placeholder="الباسورد (٨ حروف على الأقل)" autocomplete="current-password">
+      <input id="passwordInput" type="password" placeholder="كلمة المرور (٨ أحرف على الأقل)" autocomplete="current-password">
       <div id="regEmojis" class="emojis hidden"></div>
-      <div id="draftHint" class="draft-hint hidden">كلامك محفوظ. اعمل حساب و هينشر على طول.</div>
+      <div id="draftHint" class="draft-hint hidden">نصّك محفوظ. أنشئ حسابًا وسيُنشر مباشرة.</div>
       <div id="loginError" class="error hidden"></div>
       <div id="suggestRow" class="suggest hidden"></div>
       <button class="primary" type="submit" id="authSubmit">دخول</button>
     </form>
-    <div class="sheet-foot">اسم واحد = حساب واحد • مفيش رقم تليفون ولا إيميل • <a href="/privacy.html" target="_blank">الخصوصية</a></div>
+    <div class="sheet-foot">اسم واحد = حساب واحد • لا رقم هاتف ولا بريد إلكتروني • <a href="/privacy.html" target="_blank">الخصوصية</a></div>
   </div>
 </div>
 

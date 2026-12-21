@@ -56,7 +56,7 @@ export async function onRequest({ request, env }) {
 
   if (request.method === 'GET') {
     const user = await currentUser(request, env);
-    if (!user) return fail('مش مسجل', 401);
+    if (!user) return fail('غير مسجّل.', 401);
     return json({ user: publicUser(user) });
   }
   if (request.method !== 'POST') return fail('method', 405);
@@ -67,10 +67,10 @@ export async function onRequest({ request, env }) {
   const password = String(data.password ?? '');
 
   if (action === 'register') {
-    if (username.length < 2) return fail('الاسم قصير، اكتب حاجتين على الأقل');
-    if (!NAME_SHAPE.test(username)) return fail('الاسم فيه حروف مش مسموحة. خليه عربي أو إنجليزي وأرقام');
-    if (password.length < 8) return fail('الباسورد لازم ٨ حروف على الأقل');
-    if (RESERVED.includes(username.toLowerCase())) return fail('الاسم ده محجوز، اختار غيره', 409);
+    if (username.length < 2) return fail('الاسم قصير، اكتب حرفين على الأقل.');
+    if (!NAME_SHAPE.test(username)) return fail('الاسم يحتوي حروفًا غير مسموحة. اجعله عربيًا أو إنجليزيًا أو أرقامًا.');
+    if (password.length < 8) return fail('كلمة المرور يجب أن تكون ٨ أحرف على الأقل.');
+    if (RESERVED.includes(username.toLowerCase())) return fail('هذا الاسم محجوز، اختر غيره.', 409);
 
     // حد الإنشاء من نفس العنوان: الرقم كان هو اللي بيمنع الحسابات المتعددة.
     const ip = clientIp(request);
@@ -78,12 +78,12 @@ export async function onRequest({ request, env }) {
       'SELECT COUNT(*) AS n FROM signup_ips WHERE ip = ?1 AND created_at > ?2',
     ).bind(ip, Date.now() - HOUR).first();
     if ((recent?.n || 0) >= SIGNUPS_PER_HOUR) {
-      return fail('عملت حسابات كتير من نفس المكان. جرب بعد شوية', 429);
+      return fail('أنشأت حسابات كثيرة من المكان نفسه. حاول بعد قليل.', 429);
     }
 
     if (!(await isFree(env, username))) {
       return json({
-        error: 'الاسم ده متاخد',
+        error: 'هذا الاسم مستخدم بالفعل.',
         suggestions: await suggestionsFor(env, username),
       }, 409);
     }
@@ -98,7 +98,7 @@ export async function onRequest({ request, env }) {
     } catch {
       // اتنين سجلوا نفس الاسم في نفس اللحظة: القيد في الداتابيز هو اللي بيحكم.
       return json({
-        error: 'الاسم ده متاخد',
+        error: 'هذا الاسم مستخدم بالفعل.',
         suggestions: await suggestionsFor(env, username),
       }, 409);
     }
@@ -109,14 +109,14 @@ export async function onRequest({ request, env }) {
   }
 
   if (action === 'login') {
-    if (!username || !password) return fail('اكتب اسمك والباسورد');
+    if (!username || !password) return fail('اكتب اسمك وكلمة المرور.');
     const user = await findByName(env, username);
-    if (!user) return fail('الاسم أو الباسورد غلط', 401);
+    if (!user) return fail('الاسم أو كلمة المرور غير صحيحة.', 401);
     const ok = await verifyPassword(password, user.password_hash);
-    if (!ok) return fail('الاسم أو الباسورد غلط', 401);
+    if (!ok) return fail('الاسم أو كلمة المرور غير صحيحة.', 401);
     const token = await signToken({ sub: user.id, exp: Date.now() + 30 * DAY }, env.JWT_SECRET);
     return json({ user: publicUser(user), token });
   }
 
-  return fail('action غلط');
+  return fail('إجراء غير صحيح.');
 }

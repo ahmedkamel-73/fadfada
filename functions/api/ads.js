@@ -19,7 +19,7 @@ export async function onRequest({ request, env }) {
     if (request.method !== 'POST') return fail('method', 405);
     const data = await body(request);
     const slot = cleanText(data.slot, 40);
-    if (!SLOTS.includes(slot)) return fail('المساحة غلط');
+    if (!SLOTS.includes(slot)) return fail('المساحة غير صحيحة.');
     const html = String(data.html ?? '').slice(0, 4000);
     const enabled = data.enabled ? 1 : 0;
     await env.DB.prepare(
@@ -29,6 +29,6 @@ export async function onRequest({ request, env }) {
     return json({ ok: true });
   } catch (error) {
     if (error instanceof AuthError) return fail(error.message, error.status);
-    return fail('حصل خطأ في السيرفر', 500);
+    return fail('حدث خطأ في الخادم.', 500);
   }
 }

@@ -2,8 +2,8 @@
 // نفس المصدر اللي صفحة البوست بتستخدمه، عشان لو جه دومين خاص يتغير من مكان واحد.
 import { ogBlock, siteOrigin } from './_lib/site.js';
 
-const TITLE = 'فضفضة — الكلام اللي مش بتقوله لحد';
-const DESCRIPTION = 'مساحة مجهولة تكتب فيها اللي جواك، وتقرا اللي ناس تانية كتبته. اقرأ من غير ما تسجل.';
+const TITLE = 'فضفضة — الكلام الذي لا تقوله لأحد';
+const DESCRIPTION = 'مساحة مجهولة تكتب فيها ما في داخلك، وتقرأ ما كتبه آخرون. اقرأ دون تسجيل.';
 
 export async function onRequest({ request, env, next }) {
   const url = new URL(request.url);

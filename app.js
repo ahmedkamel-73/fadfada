@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = 'fadfada_token';
 const PHASES = {
   sabah: { label: 'فضفضة' }, gad: { label: 'وقت الجد' },
-  rawaqan: { label: 'وقت الروقان' }, sehhar: { label: 'لمة السهرانين' },
+  rawaqan: { label: 'وقت الروقان' }, sehhar: { label: 'سهرة السهرانين' },
 };
 const EMOJIS = ['✨', '🌙', '☕', '🌿', '🔥', '💜', '🌌'];
 const REASONS = ['مضايق', 'شتيمة', 'تهديد', 'كلام سياسي', 'محتوى غير لائق'];
@@ -79,7 +79,7 @@ async function api(path, { method = 'GET', payload } = {}) {
       body: payload ? JSON.stringify(payload) : undefined,
     });
   } catch {
-    throw new Error('مفيش نت. جرب تاني لما الشبكة ترجع');
+    throw new Error('لا يوجد اتصال بالشبكة. حاول مجددًا عند عودتها.');
   }
   const data = await response.json().catch(() => ({}));
   if (response.status === 401 && state.token) {
@@ -89,10 +89,10 @@ async function api(path, { method = 'GET', payload } = {}) {
     $('guestBar').classList.remove('hidden');
     $('composer').classList.add('hidden');
     openLogin();
-    throw new Error('الجلسة خلصت، سجل دخول تاني');
+    throw new Error('انتهت الجلسة، سجّل الدخول من جديد.');
   }
   if (!response.ok) {
-    const problem = new Error(data.error || 'حصل خطأ، جرب تاني');
+    const problem = new Error(data.error || 'حدث خطأ، حاول مجددًا.');
     problem.status = response.status;
     if (Array.isArray(data.suggestions)) problem.suggestions = data.suggestions;
     if (data.expired) problem.expired = true;
@@ -179,7 +179,7 @@ async function submitAuth(event) {
     localStorage.setItem(TOKEN_KEY, data.token);
     closeLogin();
     await refreshAll();
-    toast(`أهلاً ${data.user.username}`);
+    toast(`أهلًا بك يا ${data.user.username}`);
     if (state.draft) await publishDraft();
   } catch (err) {
     error.textContent = err.message;
@@ -226,7 +226,18 @@ function adBlock(slot) {
   return `<div class="ad-slot" data-slot="${esc(slot)}">${html}</div>`;
 }
 
-// الوقت لوحده بيضيّع: بوست من امبارح بيبان كأنه النهاردة.
+// أدوات العدد: العربية بتغيّر صيغة الكلمة والفعل مع العدد.
+const AR_NUM = (n) => Number(n).toLocaleString('ar-EG');
+function unitFor(n, one, two, few, many) {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  if (n >= 3 && n <= 10) return `${AR_NUM(n)} ${few}`;
+  return `${AR_NUM(n)} ${many}`;
+}
+// ١–١٠ مؤنث: «تبقّت»، وأكثر من ١٠: «يتبقّى».
+function verbFor(n) { return n >= 1 && n <= 10 ? 'تبقّت' : 'يتبقّى'; }
+
+// الوقت لوحده بيضيّع: منشور من الأمس يبدو كأنه اليوم.
 function timeLabel(timestamp) {
   const date = new Date(timestamp);
   const clock = date.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' });
@@ -235,19 +246,16 @@ function timeLabel(timestamp) {
   return day === today ? clock : `${day} • ${clock}`;
 }
 
-// عدّاد لمة السهرانين: البوست مؤقت، وبيبان فاضل له قد إيه.
+// عدّاد سهرة السهرانين: البوست مؤقت، وبيبان فاضل له قد إيه.
 function expiryText(expiresAt) {
   const left = Number(expiresAt) - Date.now();
   if (left <= 0) return '';
   if (left >= 3600000) {
     const hours = Math.ceil(left / 3600000);
-    if (hours === 1) return 'فاضل ساعة ويختفي';
-    if (hours === 2) return 'فاضل ساعتين ويختفي';
-    if (hours <= 10) return `فاضل ${hours} ساعات ويختفي`;
-    return `فاضل ${hours} ساعة ويختفي`;
+    return `${verbFor(hours)} ${unitFor(hours, 'ساعة', 'ساعتان', 'ساعات', 'ساعة')} ويختفي`;
   }
   const mins = Math.max(1, Math.round(left / 60000));
-  return mins === 1 ? 'فاضل دقيقة ويختفي' : `فاضل ${mins} دقيقة ويختفي`;
+  return `${verbFor(mins)} ${unitFor(mins, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة')} ويختفي`;
 }
 
 function tickExpiry() {
@@ -278,11 +286,11 @@ function repliesBlock(post) {
   const items = replies.map((reply) => `<div class="reply">
       <span class="reply-ava">${esc(reply.emoji || '✨')}</span>
       <div class="reply-body"><b>${esc(reply.author)}</b> ${esc(reply.text)}</div>
-      ${reply.canDelete ? `<button class="mini" data-del-reply="${esc(reply.id)}" data-reply-post="${esc(post.id)}" aria-label="امسح الرد" type="button">${icon('trash')}</button>` : ''}
+      ${reply.canDelete ? `<button class="mini" data-del-reply="${esc(reply.id)}" data-reply-post="${esc(post.id)}" aria-label="احذف الرد" type="button">${icon('trash')}</button>` : ''}
     </div>`).join('');
   const form = canWrite
     ? `<div class="reply-form">
-        <input id="reply-${esc(post.id)}" maxlength="60" placeholder="رد واحد بس، ٦٠ حرف" aria-label="ردك">
+        <input id="reply-${esc(post.id)}" maxlength="60" placeholder="رد واحد فقط، ٦٠ حرفًا" aria-label="ردك">
         <button class="mini" data-send-reply="${esc(post.id)}" type="button">${icon('send')}</button>
       </div>`
     : '';
@@ -307,7 +315,7 @@ function postCard(post, withPageAd = false) {
   )).join('');
 
   const report = post.isMine ? '' : `<button class="chip ghost" data-report="${esc(post.id)}" aria-label="بلاغ">${icon('flag')} بلاغ</button>`;
-  const remove = post.isMine ? `<button class="chip ghost" data-delete="${esc(post.id)}" aria-label="امسح البوست">${icon('trash')}</button>` : '';
+  const remove = post.isMine ? `<button class="chip ghost" data-delete="${esc(post.id)}" aria-label="احذف المنشور">${icon('trash')}</button>` : '';
   const time = timeLabel(post.timestamp);
   const expiry = post.expiresAt
     ? `<div class="expiry${Number(post.expiresAt) - Date.now() < 2 * 3600000 ? ' soon' : ''}" data-expiry="${esc(post.expiresAt)}">${esc(expiryText(post.expiresAt))}</div>`
@@ -322,7 +330,7 @@ function postCard(post, withPageAd = false) {
         <span class="at">${esc(time)}</span>
       </div>
       <div class="text">${esc(post.text)}</div>${expiry}
-      <div class="actions">${counts}<button class="chip ghost" data-share="${esc(post.id)}" aria-label="شارك البوست">${icon('share')} مشاركة</button>${report}${remove}</div>
+      <div class="actions">${counts}<button class="chip ghost" data-share="${esc(post.id)}" aria-label="شارك المنشور">${icon('share')} مشاركة</button>${report}${remove}</div>
       <div class="felt${post.felt ? '' : ' hidden'}" data-felt="${esc(post.id)}">${esc(feltText(post.felt))}</div>
       ${withPageAd ? adBlock('post_page') : ''}
       ${repliesBlock(post)}
@@ -335,9 +343,9 @@ const GLYPH = { like: 'heartOutline', heart: 'heart', coffee: 'cup' };
 // سطر واحد بيقول للكاتب إنه مش لوحده.
 function feltText(count) {
   if (!count) return '';
-  if (count === 1) return 'واحد حس زي كده';
-  if (count === 2) return 'اتنين حسوا زي كده';
-  return `${count.toLocaleString('ar-EG')} حسوا زي كده`;
+  if (count === 1) return 'شعر بذلك شخص واحد';
+  if (count === 2) return 'شعر بذلك شخصان';
+  return `شعر بذلك ${unitFor(count, '', '', 'أشخاص', 'شخصًا')}`;
 }
 
 // بنحدّث أزرار التفاعل في مكانها بدل ما نعيد رسم الساحة كلها.
@@ -357,7 +365,7 @@ function patchReactions(post) {
   }
 }
 
-// سؤال الليلة: بيتحط فوق الساحة، والبوسطات اللي بترد عليه بتظهر تحته في مكان بارز.
+// سؤال الليلة: بيتحط أعلى الساحة، والبوسطات اللي بترد عليه بتظهر تحته في مكان بارز.
 function renderQuestion(question, answers, hideEmptyLine = false) {
   const box = $('questionBox');
   // الكارت بتاع السؤال بيخص الساحة بس — مش يظهر فوق لوحة الإدارة.
@@ -372,7 +380,7 @@ function renderQuestion(question, answers, hideEmptyLine = false) {
     </div>
     <div class="q-answers">${answers.length
       ? answers.map(postCard).join('')
-      : (hideEmptyLine ? '' : '<div class="q-empty">لسه محدش كتب عنه. ابدأ انت.</div>')}</div>`;
+      : (hideEmptyLine ? '' : '<div class="q-empty">لم يكتب أحد عنه بعد. ابدأ أنت.</div>')}</div>`;
   box.classList.remove('hidden');
 }
 
@@ -383,22 +391,22 @@ function renderFeed() {
     if (state.singleExpired) {
       feed.innerHTML = `<div class="card single-missing dawn">
         <div class="dawn-moon">🌙</div>
-        <h3>الكلام ده اختفى مع الفجر</h3>
-        <p class="small">في فضفضة، كلام الليل بيختفي مع الصبح.</p>
-        <a class="file-button" href="/">روح للساحة</a></div>`;
+        <h3>اختفى هذا الكلام مع الفجر</h3>
+        <p class="small">في فضفضة، يختفي كلام الليل مع الصباح.</p>
+        <a class="file-button" href="/">عُد إلى الساحة</a></div>`;
       return;
     }
     if (state.singleMissing) {
-      feed.innerHTML = `<div class="card single-missing"><h3>البوست ده مش موجود</h3>
-        <p class="small">يمكن صاحبه مسحه، أو اللينك غلط.</p>
-        <a class="file-button" href="/">روح للساحة</a></div>`;
+      feed.innerHTML = `<div class="card single-missing"><h3>هذا المنشور غير موجود</h3>
+        <p class="small">ربما حذفه صاحبه، أو أن الرابط غير صحيح.</p>
+        <a class="file-button" href="/">عُد إلى الساحة</a></div>`;
       return;
     }
     if (state.single) {
       feed.innerHTML = `<a class="back-home" href="/">${icon('home')} الساحة</a>${postCard(state.single, true)}`;
       return;
     }
-    feed.innerHTML = '<div class="empty">بنحمّل البوست..</div>';
+    feed.innerHTML = '<div class="empty">جارٍ تحميل المنشور..</div>';
     return;
   }
   if (!state.posts.length && !state.question) {
@@ -424,7 +432,7 @@ function renderFeed() {
     }
   });
   if (state.hasMore) {
-    html += `<div class="more-wrap"><button class="more-btn" data-more="1" type="button"${state.loadingMore ? ' disabled' : ''}>${state.loadingMore ? 'بنحمّل..' : 'هات المزيد'}</button></div>`;
+    html += `<div class="more-wrap"><button class="more-btn" data-more="1" type="button"${state.loadingMore ? ' disabled' : ''}>${state.loadingMore ? 'جارٍ التحميل..' : 'المزيد'}</button></div>`;
   }
   feed.innerHTML = wallEmpty ? emptyWallBlock() + html : html;
   syncInstallBar();
@@ -444,18 +452,21 @@ function dawnCountText() {
   const left = Math.max(0, msToDawn());
   const hours = Math.floor(left / 3600000);
   const minutes = Math.floor((left % 3600000) / 60000);
-  if (hours === 0 && minutes < 2) return 'الكلام كله هيختفي بعد شوية';
-  if (hours === 0) return `فاضل ${minutes.toLocaleString('ar-EG')} دقيقة والكلام يختفي`;
-  if (minutes === 0) return `فاضل ${hours.toLocaleString('ar-EG')} ساعة والكلام يختفي`;
-  return `فاضل ${hours.toLocaleString('ar-EG')} ساعة و${minutes.toLocaleString('ar-EG')} دقيقة والكلام يختفي`;
+  if (hours === 0 && minutes < 2) return 'سيختفي الكلام كلّه بعد قليل.';
+  if (hours === 0) {
+    return `${verbFor(minutes)} ${unitFor(minutes, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة')} ويختفي الكلام.`;
+  }
+  const h = `${verbFor(hours)} ${unitFor(hours, 'ساعة', 'ساعتان', 'ساعات', 'ساعة')}`;
+  if (minutes === 0) return `${h} ويختفي الكلام.`;
+  return `${h} و${unitFor(minutes, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة')} ويختفي الكلام.`;
 }
 
 // الساحة وهي فاضية: بنشرح الفكرة ونفتح الكتابة، ومش بنسيب فراغ ميّت.
 function emptyWallBlock() {
   // الزرار للزوار بس — المسجل عنده خانة الكتابة فوق أصلاً.
-  const writeBtn = state.user ? '' : '<button class="write-now" data-write-now="1" type="button">اكتب دلوقتي</button>';
+  const writeBtn = state.user ? '' : '<button class="write-now" data-write-now="1" type="button">اكتب الآن</button>';
   return `<div class="empty-state">
-      <p class="empty-pitch">اكتب اللي جواك. مفيش اسم، مفيش حد هيعرف، والصبح بيمسحه لوحده.</p>
+      <p class="empty-pitch">اكتب ما في داخلك. لا اسم، لا أحد سيعرف، والصباح يمحوه وحده.</p>
       ${writeBtn}
       <p class="dawn-note"><span class="dawn-ico">🌙</span> <span id="dawnCount">${esc(dawnCountText())}</span></p>
     </div>`;
@@ -498,7 +509,7 @@ async function loadPosts() {
     state.posts = [];
     state.hasMore = false;
     state.cursor = null;
-    toast('مش قادر أوصل للسيرفر');
+    toast('تعذّر الوصول إلى الخادم.');
   }
   state.loading = false;
   renderFeed();
@@ -529,7 +540,7 @@ function hideNewPill() { $('newPill').classList.add('hidden'); }
 
 function showNewPill(count) {
   const pill = $('newPill');
-  pill.textContent = count === 1 ? 'في بوست جديد ↑' : `في ${count} بوستات جداد ↑`;
+  pill.textContent = count === 1 ? 'منشور جديد ↑' : `${count} منشورات جديدة ↑`;
   pill.classList.remove('hidden');
 }
 
@@ -564,7 +575,7 @@ async function autoRefresh() {
 async function loadSinglePost() {
   try {
     const data = await api(`/api/posts?id=${encodeURIComponent(state.singleId)}`);
-    if (!data.post) throw new Error('مش موجود');
+    if (!data.post) throw new Error('غير موجود.');
     state.single = data.post;
     state.singleMissing = false;
     state.singleExpired = false;
@@ -599,7 +610,7 @@ function updateCount() {
   el.classList.toggle('warn', left <= 20);
 }
 
-// «اكتب دلوقتي»: بيفتح الكتابة للزائر كمان، من غير ما نطلب منه حساب الأول.
+// «اكتب الآن»: بيفتح الكتابة للزائر كمان، من غير ما نطلب منه حساب الأول.
 function startWriting() {
   if (!state.user) state.writingAsGuest = true;
   $('composer').classList.remove('hidden');
@@ -624,7 +635,7 @@ async function publishDraft() {
     await loadPosts();
     await refreshMe();
     await loadMyPosts();
-    toast('اتنشر كلامك');
+    toast('نُشر نصّك');
   } catch (err) {
     state.draft = text;
     $('postText').value = text;
@@ -685,9 +696,9 @@ function openReport(postId) {
   const post = state.posts.find((item) => item.id === postId);
   const menu = document.createElement('div');
   menu.className = 'card';
-  menu.innerHTML = `<h3>ليه بتبلّغ؟</h3><div class="list">${REASONS.map((reason) => (
+  menu.innerHTML = `<h3>لماذا تُبلّغ؟</h3><div class="list">${REASONS.map((reason) => (
     `<button class="mini" data-reason="${esc(reason)}">${esc(reason)}</button>`
-  )).join('')}</div><p class="small">البوست هيفضل زي ما هو. اللي بيتغير إن مفيش إعلان هيتحط جنبه.</p>`;
+  )).join('')}</div><p class="small">سيبقى المنشور كما هو. التغيير الوحيد أن الإعلانات لن تظهر بجانبه.</p>`;
   const article = document.querySelector(`[data-post-id="${postId}"]`);
   if (!article) return;
   article.querySelector('.body').appendChild(menu);
@@ -697,7 +708,7 @@ function openReport(postId) {
         await api('/api/reports', { method: 'POST', payload: { postId, reason: button.dataset.reason } });
         if (post) post.adsSafe = false;
         renderFeed();
-        toast('اتشال من جانب الإعلانات، وفضل زي ما هو');
+        toast('أُزيل من جانب الإعلانات وبقي كما هو');
       } catch (err) {
         toast(err.message);
       }
@@ -748,7 +759,7 @@ async function sendReply(postId) {
       post.replies = [...(post.replies || []), data.reply];
       refreshCard(postId);
     }
-    toast('ردك اتحفظ');
+    toast('حُفظ ردّك');
   } catch (err) {
     toast(err.message);
   }
@@ -762,7 +773,7 @@ async function deleteReply(replyId, postId) {
       post.replies = (post.replies || []).filter((reply) => reply.id !== replyId);
       refreshCard(postId);
     }
-    toast('الرد اتمسح');
+    toast('حُذف الرد');
   } catch (err) {
     toast(err.message);
   }
@@ -780,7 +791,7 @@ async function sharePost(postId) {
   }
   try {
     await navigator.clipboard.writeText(`${text}\n${url}`);
-    toast('اتنسخ لينك البوست');
+    toast('نُسخ رابط المنشور');
   } catch {
     window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank');
   }
@@ -790,7 +801,7 @@ async function sharePost(postId) {
 function renderMine() {
   const panel = $('mine');
   if (!state.user) {
-    panel.innerHTML = '<div class="card">سجل باسمك عشان تشوف خواطرك.</div>';
+    panel.innerHTML = '<div class="card">سجّل باسمك لترى خواطرك.</div>';
     return;
   }
   const points = state.user.points || 0;
@@ -812,15 +823,15 @@ function renderMine() {
       </div>
       <div class="points">${icon('coin')} ${esc(points.toLocaleString('ar-EG'))} نقطة</div>
       <div class="bar"><span style="width:${percent}%"></span></div>
-      <div class="small">${next ? `باقي ${esc((next.min - points).toLocaleString('ar-EG'))} نقطة لـ ${esc(next.title)}` : 'وصلت أعلى مكانة'}</div>
-      <p class="small">النقط مكانة مش فلوس. مفيش سحب ولا تحويل.</p>
+      <div class="small">${next ? `يتبقّى ${esc((next.min - points).toLocaleString('ar-EG'))} نقطة للوصول إلى ${esc(next.title)}` : 'بلغت أعلى مكانة'}</div>
+      <p class="small">النقاط مكانة لا مال. لا سحب ولا تحويل.</p>
     </div>
     <div class="card">
       <h3>خواطري (${esc(mine.length)})</h3>
       <div class="list">${mine.length ? mine.map((post) => (
         `<div class="row"><div class="grow"><div class="txt">${esc(post.text)}</div></div>
-         <button class="mini" data-delete="${esc(post.id)}" aria-label="امسح البوست">${icon('trash')}</button></div>`
-      )).join('') : '<div class="small">لسه مفيش حاجة.</div>'}</div>
+         <button class="mini" data-delete="${esc(post.id)}" aria-label="احذف المنشور">${icon('trash')}</button></div>`
+      )).join('') : '<div class="small">لا شيء بعد.</div>'}</div>
     </div>`;
   $('logoutBtn')?.addEventListener('click', logout);
 }
@@ -851,7 +862,7 @@ async function refreshMe() {
 async function renderPeople() {
   const panel = $('people');
   if (!state.user) {
-    panel.innerHTML = '<div class="card">سجل عشان تشوف الناس.</div>';
+    panel.innerHTML = '<div class="card">سجّل لترى الناس.</div>';
     return;
   }
   try {
@@ -865,7 +876,7 @@ async function renderPeople() {
       `<div class="row"><span>${esc(person.emoji)}</span><div class="grow"><b>${esc(person.username)}</b>
        <div class="small">${esc(person.rank)}</div></div><span class="small">${esc(person.points.toLocaleString('ar-EG'))}</span></div>`
     )).join('')
-    : '<div class="small">لسه مفيش ناس.</div>'}</div></div>`;
+    : '<div class="small">لا يوجد أحد بعد.</div>'}</div></div>`;
 }
 
 /* ---------- لوحة الأدمن ---------- */
@@ -918,7 +929,7 @@ function adminStatsCard(stats) {
         <div class="stat"><b>${esc(arabicDigits(stats.users))}</b><span>مستخدم</span></div>
         <div class="stat"><b>${esc(arabicDigits(stats.flagged))}</b><span>متبلّغ عنه</span></div>
       </div>
-      <p class="small">الأرقام دي من الداتابيز مباشرة.</p>
+      <p class="small">هذه الأرقام من قاعدة البيانات مباشرة.</p>
     </div>`;
 }
 
@@ -954,7 +965,7 @@ function adminOverviewCard(overview) {
         <div class="stat"><b>${esc(arabicDigits(totals.reactions || 0))}</b><span>تفاعل</span></div>
         <div class="stat"><b>${esc(arabicDigits(totals.replies || 0))}</b><span>رد</span></div>
       </div>
-      <p class="small">التفاعلات في الرسم بتتحسب من سجل التفاعلات اللي بدأ ٢١ ديسمبر ٢٠٢٦ — التفاعلات الأقدم من كده مش مسجّلة بالتاريخ، عشان كده رقم «تفاعل» الإجمالي فوق ممكن يبقى أكبر من مجموع الأعمدة.</p>
+      <p class="small">تُحتسب التفاعلات في الرسم من سجل التفاعلات الذي بدأ في ٢١ ديسمبر ٢٠٢٦ — والتفاعلات الأقدم غير مسجّلة بالتاريخ، لذا قد يكون رقم «تفاعل» الإجمالي أكبر من مجموع الأعمدة.</p>
     </div>`;
 }
 
@@ -962,7 +973,7 @@ function adminUsersCard(users, query) {
   const list = users || [];
   return `<div class="card">
       <h3>المستخدمين (${esc(arabicDigits(list.length))})</h3>
-      <input id="userSearch" class="search" placeholder="دوّر بالاسم" value="${esc(query || '')}" autocomplete="off">
+      <input id="userSearch" class="search" placeholder="ابحث بالاسم" value="${esc(query || '')}" autocomplete="off">
       <div class="list">${list.length ? list.map((user) => {
         const isAdmin = user.role === 'admin';
         const joined = new Date(user.createdAt).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -980,7 +991,7 @@ function adminUsersCard(users, query) {
             ${isAdmin ? '' : `<button class="mini danger" data-user-action="deleteUser" data-user-id="${esc(user.id)}" data-user-name="${esc(user.username)}" type="button">مسح</button>`}
           </div>
         </div>`;
-      }).join('') : '<div class="small">مفيش مستخدمين بالاسم ده.</div>'}</div>
+      }).join('') : '<div class="small">لا يوجد مستخدمون بهذا الاسم.</div>'}</div>
     </div>`;
 }
 
@@ -989,7 +1000,7 @@ function adminPostsCard(posts, query) {
   const list = posts || [];
   return `<div class="card">
       <h3>البوستات (${esc(arabicDigits(list.length))})</h3>
-      <input id="postSearch" class="search" placeholder="دوّر في النص أو اسم الكاتب" value="${esc(query || '')}" autocomplete="off">
+      <input id="postSearch" class="search" placeholder="ابحث في النص أو اسم الكاتب" value="${esc(query || '')}" autocomplete="off">
       <div class="list">${list.length ? list.map((post) => {
         const when = new Date(post.timestamp).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
         return `<div class="row post-row">
@@ -998,19 +1009,19 @@ function adminPostsCard(posts, query) {
             <div class="small">${esc(post.author)} • ${esc(when)} • ${esc(arabicDigits(post.likes))} إعجاب • ${esc(arabicDigits(post.hearts))} قلب • ${esc(arabicDigits(post.coffees))} قهوة • ${esc(arabicDigits(post.replies))} رد</div>
             <div class="post-tags">
               ${post.hidden ? '<span class="tag danger">مخفي من الساحة</span>' : ''}
-              ${post.adsSafe ? '' : '<span class="tag danger">متبلّغ عنه — من غير إعلانات</span>'}
-              ${post.expiresAt ? '<span class="tag">لمة السهرانين</span>' : ''}
+              ${post.adsSafe ? '' : '<span class="tag danger">مُبلَّغ عنه — بلا إعلانات</span>'}
+              ${post.expiresAt ? '<span class="tag">سهرة السهرانين</span>' : ''}
             </div>
           </div>
           <div class="user-actions">
-            <button class="mini" data-post-action="${post.hidden ? 'unhidePost' : 'hidePost'}" data-post-id="${esc(post.id)}" type="button">${post.hidden ? 'رجّعه للساحة' : 'اخفيه من الساحة'}</button>
-            ${post.adsSafe ? '' : `<button class="mini" data-post-action="restoreAds" data-post-id="${esc(post.id)}" type="button">رجّع الإعلانات</button>`}
+            <button class="mini" data-post-action="${post.hidden ? 'unhidePost' : 'hidePost'}" data-post-id="${esc(post.id)}" type="button">${post.hidden ? 'أعِده إلى الساحة' : 'أخفِه من الساحة'}</button>
+            ${post.adsSafe ? '' : `<button class="mini" data-post-action="restoreAds" data-post-id="${esc(post.id)}" type="button">أعِد الإعلانات</button>`}
             <button class="mini" data-post-replies="${esc(post.id)}" type="button">شوف الردود</button>
-            <button class="mini danger" data-post-action="deletePost" data-post-id="${esc(post.id)}" type="button">امسح خالص</button>
+            <button class="mini danger" data-post-action="deletePost" data-post-id="${esc(post.id)}" type="button">احذف نهائيًا</button>
           </div>
           <div class="post-replies hidden" id="replies-${esc(post.id)}"></div>
         </div>`;
-      }).join('') : '<div class="small">مفيش بوستات بالبحث ده.</div>'}</div>
+      }).join('') : '<div class="small">لا توجد منشورات بهذا البحث.</div>'}</div>
     </div>`;
 }
 
@@ -1018,12 +1029,12 @@ function adminReportsCard(data) {
   return `<div class="card">
       <h3>البلاغات (${esc(arabicDigits(data.reports.length))})${data.stats.newReports ? ` <span class="new-chip">${esc(arabicDigits(data.stats.newReports))} جديد</span>` : ''}</h3>
       <div class="list">${data.reports.length ? data.reports.map((report) => (
-        `<div class="row${report.seenAt ? '' : ' fresh'}"><div class="grow"><div class="txt">${esc(report.text || '(البوست اتمسح)')}</div>
+        `<div class="row${report.seenAt ? '' : ' fresh'}"><div class="grow"><div class="txt">${esc(report.text || '(حُذف المنشور)')}</div>
          <div class="small">${esc(report.author || '')} • ${esc(report.reason)}</div></div>
          ${report.seenAt ? '' : `<button class="mini" data-seen-report="${esc(report.id)}" type="button">تم</button>`}
-         <button class="mini" data-restore="${esc(report.postId)}" type="button">رجّع الإعلانات</button>
+         <button class="mini" data-restore="${esc(report.postId)}" type="button">أعِد الإعلانات</button>
          <button class="mini" data-admin-delete="${esc(report.postId)}" type="button">امسح</button></div>`
-      )).join('') : '<div class="small">مفيش بلاغات.</div>'}</div>
+      )).join('') : '<div class="small">لا توجد بلاغات.</div>'}</div>
     </div>`;
 }
 
@@ -1032,8 +1043,8 @@ function adminQuestionsCard(data, query) {
   const tonight = data.tonight;
   return `<div class="card">
       <h3>أسئلة الليلة</h3>
-      ${tonight ? `<p class="small">سؤال الليلة: <b>${esc(tonight.text)}</b></p>` : '<p class="small">مفيش أسئلة.</p>'}
-      <input id="questionSearch" type="search" placeholder="دوّر في الأسئلة" value="${esc(query || '')}" />
+      ${tonight ? `<p class="small">سؤال الليلة: <b>${esc(tonight.text)}</b></p>` : '<p class="small">لا توجد أسئلة.</p>'}
+      <input id="questionSearch" type="search" placeholder="ابحث في الأسئلة" value="${esc(query || '')}" />
       <p class="small">${esc(arabicDigits(questions.length))} سؤال${query ? ` (من ${esc(arabicDigits(data.total || 0))})` : ''} — السؤال بيتغير كل ليلة ٩ مساءً بالترتيب.</p>
       <div class="admin-list">
         ${questions.map((question) => `<div class="row">
@@ -1041,27 +1052,27 @@ function adminQuestionsCard(data, query) {
           <span style="flex:1">${esc(question.text)}</span>
           ${tonight && tonight.id === question.id ? '<span class="tag">الليلة</span>' : ''}
           <button class="mini danger" data-del-question="${esc(question.id)}" type="button">امسح</button>
-        </div>`).join('') || '<p class="small">مفيش نتايج للبحث ده.</p>'}
+        </div>`).join('') || '<p class="small">لا توجد نتائج لهذا البحث.</p>'}
       </div>
       <div style="display:flex;gap:6px;margin-top:8px">
         <input id="newQuestion" placeholder="سؤال جديد" style="flex:1" />
         <button class="mini" data-add-question="1" type="button">ضيف</button>
       </div>
-      <p class="small">خليها شخصية وعاطفية — مفيش سياسة ولا دين ولا رأي في حد. المسح بيشيل سؤال واحد بس.</p>
+      <p class="small">اجعلها شخصية وعاطفية — لا سياسة ولا دين ولا رأي في أحد. الحذف يزيل سؤالًا واحدًا فقط.</p>
     </div>`;
 }
 
 const AD_SLOTS = [
-  { key: 'top_feed', label: 'فوق الساحة' },
-  { key: 'feed_every_5', label: 'وسط الساحة (كل ٥ بوستات)' },
+  { key: 'top_feed', label: 'أعلى الساحة' },
+  { key: 'feed_every_5', label: 'وسط الساحة (كل ٥ منشورات)' },
   { key: 'login_banner', label: 'شاشة الدخول' },
-  { key: 'post_page', label: 'صفحة البوست الواحد (تحت البوست وفوق الردود)' },
+  { key: 'post_page', label: 'صفحة المنشور (تحت المنشور وفوق الردود)' },
 ];
 
 function adminAdsCard() {
   return `<div class="card">
       <h3>مساحات الإعلانات</h3>
-      <p class="small">كل مساحة ليها كود لوحدها. «حفظ وتشغيل» بيحفظ الكود ويظهره، و«إيقاف» بيوقفه من غير ما يمسح الكود.</p>
+      <p class="small">لكل مساحة كودها الخاص. «حفظ وتشغيل» يحفظ الكود ويُظهره، و«إيقاف» يوقفه دون حذف الكود.</p>
       ${AD_SLOTS.map((slot) => {
         const code = state.ads[slot.key] || '';
         const on = Boolean(code.trim());
@@ -1078,7 +1089,7 @@ function adminAdsCard() {
           </div>
         </div>`;
       }).join('')}
-      <p class="small">مساحة «صفحة البوست الواحد» بتظهر لكل اللي بيفتحوا لينك المشاركة، مسجلين وزوار.</p>
+      <p class="small">مساحة «صفحة المنشور» تظهر لكل من يفتح رابط المشاركة، مسجّلين وزوارًا.</p>
     </div>`;
 }
 
@@ -1090,13 +1101,13 @@ async function adminPostAction(action, postId) {
     if (!row) return;
     const confirm = document.createElement('div');
     confirm.className = 'confirm-row';
-    confirm.innerHTML = `<span>تمسح البوست خالص؟ مش هيرجع تاني.</span>
-      <button class="mini danger" data-confirm-post="1" data-post-id="${esc(postId)}" type="button">امسح خالص</button>
+    confirm.innerHTML = `<span>أيُحذف المنشور نهائيًا؟ لن يعود مرة أخرى.</span>
+      <button class="mini danger" data-confirm-post="1" data-post-id="${esc(postId)}" type="button">احذف نهائيًا</button>
       <button class="mini" data-cancel-post="1" type="button">إلغاء</button>`;
     row.insertAdjacentElement('afterend', confirm);
     return;
   }
-  const messages = { hidePost: 'اتخفي من الساحة', unhidePost: 'رجع للساحة', restoreAds: 'رجعت الإعلانات' };
+  const messages = { hidePost: 'أُخفي من الساحة', unhidePost: 'عاد إلى الساحة', restoreAds: 'أُعيدت الإعلانات' };
   try {
     await api('/api/admin', { method: 'POST', payload: { action, postId } });
     toast(messages[action] || 'تم');
@@ -1112,13 +1123,13 @@ async function togglePostReplies(postId) {
   if (!box) return;
   if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
-  box.textContent = 'بنحمّل..';
+  box.textContent = 'جارٍ التحميل..';
   try {
     const data = await api(`/api/admin?section=replies&postId=${encodeURIComponent(postId)}`);
     const replies = data.replies || [];
     box.innerHTML = replies.length
       ? replies.map((reply) => `<div class="reply"><span class="reply-ava">${esc(reply.emoji || '✨')}</span><div class="reply-body"><b>${esc(reply.author)}</b> ${esc(reply.text)}</div></div>`).join('')
-      : '<div class="small">مفيش ردود على البوست ده.</div>';
+      : '<div class="small">لا توجد ردود على هذا المنشور.</div>';
   } catch (err) {
     box.textContent = err.message;
   }
@@ -1139,7 +1150,7 @@ async function adminUserAction(action, userId, name) {
     row.insertAdjacentElement('afterend', confirm);
     return;
   }
-  const messages = { banUser: 'اتحظر', unbanUser: 'اترفع الحظر', makeAdmin: 'بقى أدمن' };
+  const messages = { banUser: 'اتحظر', unbanUser: 'رُفع الحظر', makeAdmin: 'أصبح أدمن' };
   try {
     await api('/api/admin', { method: 'POST', payload: { action, userId } });
     toast(messages[action] || 'تم');
@@ -1153,7 +1164,7 @@ async function adminUserAction(action, userId, name) {
 async function renderAdmin() {
   const panel = $('admin');
   if (state.user?.role !== 'admin') {
-    panel.innerHTML = '<div class="card">مش مسموح</div>';
+    panel.innerHTML = '<div class="card">غير مسموح.</div>';
     return;
   }
   const section = state.adminSection || 'users';
@@ -1264,7 +1275,7 @@ const isIOSSafari = isIOS && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS
 function showIosHint() {
   if (!isIOSSafari || standalone() || localStorage.getItem('install_dismissed')) return;
   const bar = $('installBar');
-  bar.querySelector('.install-txt').textContent = 'اضغط زر المشاركة تحت ← إضافة إلى الشاشة الرئيسية';
+  bar.querySelector('.install-txt').textContent = 'اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»';
   $('installBtn').classList.add('hidden');
   bar.classList.add('ios');
   syncInstallBar();
@@ -1280,7 +1291,7 @@ function setupInstall() {
   window.addEventListener('appinstalled', () => {
     installPrompt = null;
     hideInstall();
-    toast('اتثبتت على الشاشة');
+    toast('تم التثبيت على الشاشة');
   });
   $('installBtn').addEventListener('click', async () => {
     if (!installPrompt) { hideInstall(); return; }
@@ -1348,7 +1359,7 @@ function bindEvents() {
         .split('\n').map((line) => line.trim()).filter(Boolean);
       try {
         await api('/api/admin', { method: 'POST', payload: { action: 'saveQuestions', questions: texts } });
-        toast('اتحفظت الأسئلة');
+        toast('حُفظت الأسئلة');
         await loadPosts();
         await renderAdmin();
       } catch (err) {
@@ -1367,7 +1378,7 @@ function bindEvents() {
     else if (target.dataset.addQuestion) {
       const field = $('newQuestion');
       const text = (field?.value || '').trim();
-      if (text.length < 4) { toast('اكتب سؤال أطول من كده'); return; }
+      if (text.length < 4) { toast('اكتب سؤالًا أطول من ذلك'); return; }
       try {
         await api('/api/admin', { method: 'POST', payload: { action: 'addQuestion', text } });
         toast('اتضاف');
@@ -1387,7 +1398,7 @@ function bindEvents() {
       await adminPostAction(target.dataset.postAction, target.dataset.postId);
     } else if (target.dataset.confirmPost) {
       await api('/api/admin', { method: 'POST', payload: { action: 'deletePost', postId: target.dataset.postId } })
-        .then(() => { toast('اتمسح خالص'); return renderAdmin(); })
+        .then(() => { toast('حُذف نهائيًا'); return renderAdmin(); })
         .catch((err) => toast(err.message));
       await loadPosts();
     } else if (target.dataset.cancelPost) {
@@ -1405,7 +1416,7 @@ function bindEvents() {
         method: 'POST',
         payload: { action: target.dataset.confirmUser, userId: target.dataset.userId },
       }).then(() => {
-        toast('اتمسح الحساب');
+        toast('حُذف الحساب');
         return renderAdmin();
       }).catch((err) => toast(err.message));
       refreshAdminBadge();
@@ -1418,7 +1429,7 @@ function bindEvents() {
     } else if (target.dataset.restore) {
       await api('/api/admin', { method: 'POST', payload: { action: 'restoreAds', postId: target.dataset.restore } });
       await renderAdmin();
-      toast('رجعت الإعلانات جنبه');
+      toast('أُعيدت الإعلانات جنبه');
     } else if (target.dataset.adminDelete) {
       await api('/api/admin', { method: 'POST', payload: { action: 'deletePost', postId: target.dataset.adminDelete } });
       await loadPosts();

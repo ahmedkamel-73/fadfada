@@ -22,6 +22,6 @@ export async function onRequest({ request, env }) {
     return json({ people });
   } catch (error) {
     if (error instanceof AuthError) return fail(error.message, error.status);
-    return fail('حصل خطأ في السيرفر', 500);
+    return fail('حدث خطأ في الخادم.', 500);
   }
 }

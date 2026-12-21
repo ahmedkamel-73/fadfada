@@ -107,19 +107,19 @@ export async function onRequest({ request, env }) {
              FROM posts p LEFT JOIN users u ON u.id = p.author_id
             WHERE p.id = ?1`,
         ).bind(wanted).first();
-        if (!row) return fail('البوست مش موجود', 404);
+        if (!row) return fail('المنشور غير موجود.', 404);
         if (row.hidden && !(viewer && (row.author_id === viewer.id || viewer.role === 'admin'))) {
-          return fail('البوست مش موجود', 404);
+          return fail('المنشور غير موجود.', 404);
         }
         if (row.expires_at && row.expires_at <= Date.now()) {
-          return json({ error: 'الكلام ده اختفى مع الفجر', expired: true }, 410);
+          return json({ error: 'اختفى هذا الكلام مع الفجر', expired: true }, 410);
         }
         const single = await repliesFor(env, [row], viewer);
         return json({ post: publicPost(row, viewer, single.get(row.id) || []) });
       }
       // خواطري: بوستات المستخدم نفسه. بتخصه، فبتتجاب كلها من غير ترقيم.
       if (url.searchParams.get('mine') === '1') {
-        if (!viewer) return fail('لازم تسجل دخول', 401);
+        if (!viewer) return fail('يجب تسجيل الدخول.', 401);
         const own = await env.DB.prepare(
           `SELECT p.*, u.points AS author_points
              FROM posts p LEFT JOIN users u ON u.id = p.author_id
@@ -173,17 +173,17 @@ export async function onRequest({ request, env }) {
 
     if (action === 'create') {
       const text = cleanText(data.text, 180);
-      if (text.length < 1) return fail('اكتب حاجة الأول');
+      if (text.length < 1) return fail('اكتب شيئًا أولًا.');
       const recent = await env.DB.prepare(
         'SELECT COUNT(*) AS n FROM posts WHERE author_id = ?1 AND timestamp > ?2',
       ).bind(user.id, Date.now() - 10 * 60 * 1000).first();
-      if ((recent?.n || 0) >= 5) return fail('بتبعت بسرعة، استنى شوية', 429);
+      if ((recent?.n || 0) >= 5) return fail('أنت تنشر بسرعة. انتظر قليلًا.', 429);
 
       const phase = ['sabah', 'gad', 'rawaqan', 'sehhar'].includes(data.phase) ? data.phase : 'sabah';
       const emoji = typeof data.emoji === 'string' ? data.emoji.slice(0, 4) : '✨';
       const id = crypto.randomUUID();
       const now = Date.now();
-      // بوستات لمة السهرانين مؤقتة: بتختفي ٨ الصبح بتوقيت القاهرة.
+      // بوستات سهرة السهرانين مؤقتة: بتختفي ٨ الصبح بتوقيت القاهرة.
       const expiresAt = phase === 'sehhar' ? nextCairoMorning(now) : null;
       // أي بوست بيتكتب وسؤال الليلة شغال، بيتحسب رد عليه.
       const question = await currentQuestion(env);
@@ -204,10 +204,10 @@ export async function onRequest({ request, env }) {
     if (action === 'react') {
       const type = cleanText(data.type, 10);
       const postId = cleanText(data.postId, 64);
-      if (!FIELDS[type]) return fail('نوع التفاعل غلط');
+      if (!FIELDS[type]) return fail('نوع التفاعل غير صحيح.');
       const post = await env.DB.prepare('SELECT * FROM posts WHERE id = ?1').bind(postId).first();
-      if (!post) return fail('البوست مش موجود', 404);
-      if (post.author_id === user.id) return fail('متقدرش تتفاعل مع بوستك', 403);
+      if (!post) return fail('المنشور غير موجود.', 404);
+      if (post.author_id === user.id) return fail('لا يمكنك التفاعل مع منشورك.', 403);
 
       const { count, list } = FIELDS[type];
       let actors = [];
@@ -252,16 +252,16 @@ export async function onRequest({ request, env }) {
     if (action === 'delete') {
       const postId = cleanText(data.postId, 64);
       const post = await env.DB.prepare('SELECT author_id FROM posts WHERE id = ?1').bind(postId).first();
-      if (!post) return fail('البوست مش موجود', 404);
-      if (post.author_id !== user.id && user.role !== 'admin') return fail('مش مسموح', 403);
+      if (!post) return fail('المنشور غير موجود.', 404);
+      if (post.author_id !== user.id && user.role !== 'admin') return fail('غير مسموح.', 403);
       await env.DB.prepare('DELETE FROM posts WHERE id = ?1').bind(postId).run();
       await env.DB.prepare('DELETE FROM reports WHERE post_id = ?1').bind(postId).run();
       return json({ ok: true });
     }
 
-    return fail('action غلط');
+    return fail('إجراء غير صحيح.');
   } catch (error) {
     if (error instanceof AuthError) return fail(error.message, error.status);
-    return fail('حصل خطأ في السيرفر', 500);
+    return fail('حدث خطأ في الخادم.', 500);
   }
 }

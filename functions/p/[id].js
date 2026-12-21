@@ -11,7 +11,7 @@ function missingPage() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>البوست مش موجود — فضفضة</title>
+<title>المنشور غير موجود — فضفضة</title>
 <meta name="robots" content="noindex">
 <style>
   html,body{margin:0;height:100%}
@@ -28,9 +28,9 @@ function missingPage() {
 </head>
 <body>
   <div class="box">
-    <h1>البوست ده مش موجود</h1>
-    <p>يمكن صاحبه مسحه، أو اللينك غلط. الساحة فيها كلام تاني مستنيك.</p>
-    <a href="/">روح للساحة</a>
+    <h1>هذا المنشور غير موجود</h1>
+    <p>ربما حذفه صاحبه، أو أن الرابط غير صحيح. في الساحة كلام آخر ينتظرك.</p>
+    <a href="/">عُد إلى الساحة</a>
   </div>
 </body>
 </html>`;
@@ -43,7 +43,7 @@ function dawnPage() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>الكلام ده اختفى مع الفجر — فضفضة</title>
+<title>اختفى هذا الكلام مع الفجر — فضفضة</title>
 <meta name="robots" content="noindex">
 <style>
   html,body{margin:0;height:100%}
@@ -62,9 +62,9 @@ function dawnPage() {
 <body>
   <div class="box">
     <div class="moon">🌙</div>
-    <h1>الكلام ده اختفى مع الفجر</h1>
-    <p>في فضفضة، كلام الليل بيختفي مع الصبح.</p>
-    <a href="/">روح للساحة</a>
+    <h1>اختفى هذا الكلام مع الفجر</h1>
+    <p>في فضفضة، يختفي كلام الليل مع الصباح.</p>
+    <a href="/">عُد إلى الساحة</a>
   </div>
 </body>
 </html>`;

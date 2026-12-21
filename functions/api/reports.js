@@ -17,7 +17,7 @@ export async function onRequest({ request, env }) {
     const reason = REASONS.includes(data.reason) ? data.reason : 'غير محدد';
 
     const post = await env.DB.prepare('SELECT id, ads_safe FROM posts WHERE id = ?1').bind(postId).first();
-    if (!post) return fail('البوست مش موجود', 404);
+    if (!post) return fail('المنشور غير موجود.', 404);
 
     const already = await env.DB.prepare(
       'SELECT id FROM reports WHERE post_id = ?1 AND reporter_id = ?2',
@@ -32,6 +32,6 @@ export async function onRequest({ request, env }) {
     return json({ ok: true, adsSafe: false });
   } catch (error) {
     if (error instanceof AuthError) return fail(error.message, error.status);
-    return fail('حصل خطأ في السيرفر', 500);
+    return fail('حدث خطأ في الخادم.', 500);
   }
 }

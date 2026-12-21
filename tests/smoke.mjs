@@ -190,7 +190,7 @@ check('فيها og:image و og:url', /property="og:image"/.test(pageHtml) && /pr
 check('مفيش تكرار لميتا الأوپن جراف', (pageHtml.match(/property="og:title"/g) || []).length === 1);
 const pageGone = await fetch(`${BASE}/p/00000000-0000-0000-0000-000000000000`);
 const goneHtml = await pageGone.text();
-check('صفحة بوست ممسوح بتقول كده بوضوح', pageGone.status === 404 && goneHtml.includes('البوست ده مش موجود'));
+check('صفحة بوست ممسوح بتقول كده بوضوح', pageGone.status === 404 && goneHtml.includes('هذا المنشور غير موجود'));
 
 console.log('— عدّاد لمة السهرانين');
 const nightPost = await call('/api/posts', { method: 'POST', token: tokenA, payload: { action: 'create', text: 'بوست لمة السهرانين', phase: 'sehhar' } });
@@ -210,9 +210,9 @@ const feedExpired = await call('/api/posts?limit=50');
 check('البوست اللي وقته خلص مش في الساحة', !feedExpired.data.posts.some((post) => post.id === expiredId));
 const expiredPage = await fetch(`${BASE}/p/` + expiredId);
 const expiredHtml = await expiredPage.text();
-check('صفحة البوست المنتهي بتقول اختفى مع الفجر', expiredPage.status === 410 && expiredHtml.includes('الكلام ده اختفى مع الفجر'));
-check('وفيها سطر يشرح ليه', expiredHtml.includes('كلام الليل بيختفي مع الصبح'));
-check('وفيها زرار يرجع للساحة', expiredHtml.includes('روح للساحة'));
+check('صفحة البوست المنتهي بتقول اختفى مع الفجر', expiredPage.status === 410 && expiredHtml.includes('اختفى هذا الكلام مع الفجر'));
+check('وفيها سطر يشرح ليه', expiredHtml.includes('يختفي كلام الليل مع الصباح'));
+check('وفيها زرار يرجع للساحة', expiredHtml.includes('عُد إلى الساحة'));
 const expiredApi = await call(`/api/posts?id=${expiredId}`);
 check('الـ API بيرجع 410 مع سبب واضح', expiredApi.status === 410 && expiredApi.data.expired === true, JSON.stringify(expiredApi.data));
 

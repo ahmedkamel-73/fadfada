@@ -121,7 +121,7 @@ export async function onRequest({ request, env }) {
       // ردود بوست واحد، للأدمن.
       if (wanted === 'replies') {
         const postId = cleanText(new URL(request.url).searchParams.get('postId'), 64);
-        if (!postId) return fail('البوست مطلوب');
+        if (!postId) return fail('المنشور مطلوب.');
         const rows = await env.DB.prepare(
           'SELECT id, author, emoji, text, created_at FROM replies WHERE post_id = ?1 ORDER BY created_at ASC',
         ).bind(postId).all();
@@ -180,7 +180,7 @@ export async function onRequest({ request, env }) {
         if (text.length >= 4 && !wanted.includes(text)) wanted.push(text);
         if (wanted.length >= 50) break;
       }
-      if (!wanted.length) return fail('اكتب سؤال واحد على الأقل');
+      if (!wanted.length) return fail('اكتب سؤالًا واحدًا على الأقل.');
       const rows = (await env.DB.prepare('SELECT id, text FROM questions ORDER BY position, created_at').all()).results || [];
       const existing = new Set(rows.map((row) => row.text));
       for (const row of rows) {
@@ -203,11 +203,11 @@ export async function onRequest({ request, env }) {
     // الأسئلة: إضافة سؤال جديد، أو مسح سؤال واحد بالـ id (مفيش مسح جماعي).
     if (action === 'addQuestion') {
       const text = cleanText(data.text, 120);
-      if (text.length < 4) return fail('السؤال قصير أوي');
+      if (text.length < 4) return fail('السؤال قصير جدًا.');
       const existing = await env.DB.prepare('SELECT id, text FROM questions').all();
       const rows = existing.results || [];
       if (rows.some((row) => row.text === text)) return fail('السؤال موجود بالفعل');
-      if (rows.length >= 200) return fail('القايمة وصلت الحد الأقصى');
+      if (rows.length >= 200) return fail('بلغت القائمة الحد الأقصى.');
       const last = rows.length ? Math.max(...rows.map((row) => Number(row.position) || 0)) : 0;
       await env.DB.prepare(
         'INSERT INTO questions (id, text, position, created_at) VALUES (?1, ?2, ?3, ?4)',
@@ -218,9 +218,9 @@ export async function onRequest({ request, env }) {
     if (action === 'deleteQuestion') {
       const questionId = cleanText(data.questionId, 64);
       const row = await env.DB.prepare('SELECT id FROM questions WHERE id = ?1').bind(questionId).first();
-      if (!row) return fail('السؤال مش موجود', 404);
+      if (!row) return fail('السؤال غير موجود.', 404);
       const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM questions').first();
-      if ((count?.n || 0) <= 1) return fail('لازم يفضل سؤال واحد على الأقل');
+      if ((count?.n || 0) <= 1) return fail('يجب بقاء سؤال واحد على الأقل.');
       await env.DB.prepare('DELETE FROM questions WHERE id = ?1').bind(questionId).run();
       return json({ ok: true });
     }
@@ -245,11 +245,11 @@ export async function onRequest({ request, env }) {
       const userId = cleanText(data.userId, 64);
       if (!userId) return fail('المستخدم مطلوب');
       const target = await env.DB.prepare('SELECT id, username, role FROM users WHERE id = ?1').bind(userId).first();
-      if (!target) return fail('المستخدم مش موجود', 404);
+      if (!target) return fail('المستخدم غير موجود.', 404);
 
       // مفيش أدمن يحظر أو يمسح أدمن تاني — القاعدة هنا في السيرفر، مش في الواجهة بس.
       if (target.role === 'admin' && (action === 'banUser' || action === 'deleteUser')) {
-        return fail('مش مسموح تحظر أو تمسح أدمن', 403);
+        return fail('غير مسموح بحظر أو حذف أدمن', 403);
       }
       if (action === 'banUser') {
         await env.DB.prepare('UPDATE users SET banned = 1, banned_at = ?1 WHERE id = ?2')
@@ -271,7 +271,7 @@ export async function onRequest({ request, env }) {
     }
 
     const postId = cleanText(data.postId, 64);
-    if (!postId) return fail('البوست مطلوب');
+    if (!postId) return fail('المنشور مطلوب.');
 
     // إخفاء: البوست مبيظهرش في الساحة، بس بيفضل موجود وصاحبه يشوفه.
     if (action === 'hidePost' || action === 'unhidePost') {
@@ -288,10 +288,10 @@ export async function onRequest({ request, env }) {
       await env.DB.prepare('DELETE FROM reports WHERE post_id = ?1').bind(postId).run();
       return json({ ok: true });
     }
-    return fail('action غلط');
+    return fail('إجراء غير صحيح.');
   } catch (error) {
     if (error instanceof AuthError) return fail(error.message, error.status);
-    return fail('حصل خطأ في السيرفر', 500);
+    return fail('حدث خطأ في الخادم.', 500);
   }
 }
 

@@ -89,20 +89,20 @@ export async function currentUser(request, env) {
 
 export async function requireUser(request, env) {
   const user = await currentUser(request, env);
-  if (!user) throw new AuthError('محتاج تسجل دخول');
+  if (!user) throw new AuthError('يجب تسجيل الدخول.');
   return user;
 }
 
 // المحظور بيقرا عادي، بس ميقدرش يكتب ولا يتفاعل.
 export async function requireActive(request, env) {
   const user = await requireUser(request, env);
-  if (user.banned) throw new AuthError('حسابك محظور، مش هتقدر تكتب', 403);
+  if (user.banned) throw new AuthError('حسابك محظور، لا يمكنك الكتابة.', 403);
   return user;
 }
 
 export async function requireAdmin(request, env) {
   const user = await requireUser(request, env);
-  if (user.role !== 'admin') throw new AuthError('مش مسموح', 403);
+  if (user.role !== 'admin') throw new AuthError('غير مسموح.', 403);
   return user;
 }
 
