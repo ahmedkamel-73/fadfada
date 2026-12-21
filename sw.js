@@ -1,5 +1,5 @@
-// الكاش بيتحدّث: الصفحة network-first، والملفات الثابتة cache-first، والـ API عمره ما بيتخزن.
-const CACHE = 'fadfada-v5';
+// الكاش بيتحدّث: الصفحة والملفات الثابتة network-first (عشان أي نشر يوصل فورًا)، والكاش احتياطي لو النت قطع، والـ API عمره ما بيتخزن.
+const CACHE = 'fadfada-v6';
 const STATIC = ['/styles.css', '/app.js', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/og.png'];
 
 self.addEventListener('install', (event) => {
@@ -36,10 +36,14 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then((hit) => hit || fetch(request).then((response) => {
-      const copy = response.clone();
-      caches.open(CACHE).then((cache) => cache.put(request, copy));
-      return response;
-    })),
+    fetch(request)
+      .then((response) => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request)),
   );
 });
