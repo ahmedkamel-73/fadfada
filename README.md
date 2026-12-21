@@ -28,13 +28,13 @@ npm test
 
 ## النشر على Cloudflare (لما تقرر)
 
-1. اعمل مشروع Pages من نوع Direct Upload.
-2. اعمل قاعدة D1 واربطها باسم `DB`.
-3. اضبط السرّ `JWT_SECRET` من لوحة كلاودفلير (Settings → Variables)، مش في ملف.
-4. شغّل `schema.sql` على الداتابيز.
-5. انشر المجلد: `npx wrangler pages deploy . --project-name=fadfada`
+1. اربط الريبو بمشروع Pages، والفرع `main` هو فرع الإنتاج.
+2. اعمل قاعدة D1، وحط معرّفها في `wrangler.toml` تحت `database_id`.
+3. اضبط السرّ `JWT_SECRET` من Settings → Variables and secrets (نوعه Secret)، مش في ملف.
+4. شغّل `schema.sql` على الداتابيز من الـ Console.
+5. أي دفع على `main` بينشر تلقائياً.
 
-`wrangler.toml` فيه الإعداد الأساسي من غير أي أسرار، و`wrangler.example.toml` فيه الشكل الكامل مع ربط D1. **مفيش أي سر في الملفات.**
+`wrangler.toml` فيه اسم المشروع وربط قاعدة `fadfada-v3` بالمتغير `DB`، من غير أي أسرار. `wrangler.example.toml` فيه نسخة بشرح كل خانة. **مفيش أي سر في الملفات**، و`JWT_SECRET` سر في لوحة كلاودفلير.
 
 ## شكل المشروع
 

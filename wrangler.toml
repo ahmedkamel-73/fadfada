@@ -2,13 +2,11 @@ name = "fadfada"
 compatibility_date = "2024-01-01"
 pages_build_output_dir = "."
 
-# ربط قاعدة البيانات بيتم من لوحة كلاودفلير:
-# Settings → Functions → D1 database bindings → Variable name: DB
-# أو شيل التعليق عن البلوك ده وحط المعرّف بتاعك:
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "fadfada"
-# database_id = "PUT_YOUR_D1_ID_HERE"
+# قاعدة بيانات المشروع. المعرّف مش سر، وهو اللي بيربط الدوال بالقاعدة وقت النشر.
+[[d1_databases]]
+binding = "DB"
+database_name = "fadfada-v3"
+database_id = "090c310d-5fb6-4c63-a787-5f6ae2306168"
 
-# ممنوع تحط أسرار في الملف ده.
-# JWT_SECRET بيتضبط من Settings → Environment variables في لوحة كلاودفلير.
+# ممنوع تحط أسرار هنا.
+# JWT_SECRET بيتضبط من Settings → Variables and secrets في لوحة كلاودفلير (Secret).
