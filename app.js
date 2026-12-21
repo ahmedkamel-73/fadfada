@@ -1,0 +1,544 @@
+// فضفضة — الواجهة. كل نص جاي من المستخدم بيتحط في الصفحة بعد تهريب.
+const $ = (id) => document.getElementById(id);
+const TOKEN_KEY = 'fadfada_token';
+const PHASES = {
+  sabah: { label: 'فضفضة' }, gad: { label: 'وقت الجد' },
+  rawaqan: { label: 'وقت الروقان' }, sehhar: { label: 'لمة السهرانين' },
+};
+const EMOJIS = ['✨', '🌙', '☕', '🌿', '🔥', '💜', '🌌'];
+const REASONS = ['مضايق', 'شتيمة', 'تهديد', 'كلام سياسي', 'محتوى غير لائق'];
+const RANKS = [
+  { min: 10000, title: 'أسطورة الساحة' }, { min: 2000, title: 'عمدة الساحة' },
+  { min: 500, title: 'حكيم الساحة' }, { min: 100, title: 'فضفضي' }, { min: 0, title: 'سهران جديد' },
+];
+
+
+// أيقونات SVG مدمجة: مش معتمدة على خط إيموجي في الجهاز، وبتطلع زي ما هي على أي أندرويد.
+const ICONS = {
+  heartOutline: '<path d="M12 20.3l-1.4-1.3C6 14.9 3.5 12.6 3.5 9.7A4.2 4.2 0 0 1 12 7.4a4.2 4.2 0 0 1 8.5 2.3c0 2.9-2.5 5.2-7.1 9.3z"/>',
+  heart: '<path d="M12 20.3l-1.4-1.3C6 14.9 3.5 12.6 3.5 9.7A4.2 4.2 0 0 1 12 7.4a4.2 4.2 0 0 1 8.5 2.3c0 2.9-2.5 5.2-7.1 9.3z" fill="currentColor"/>',
+  cup: '<path d="M5 8h9v5.5A4.5 4.5 0 0 1 9.5 18A4.5 4.5 0 0 1 5 13.5V8z"/><path d="M14 9.5h1.8a2.2 2.2 0 0 1 0 4.4H14"/><path d="M7.6 4.6c0 .8-.8.8-.8 1.6M10.6 4.6c0 .8-.8.8-.8 1.6"/>',
+  share: '<path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/>',
+  flag: '<path d="M6 3v18"/><path d="M6 4h11l-2.2 4L17 12H6z"/>',
+  trash: '<path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 12.5h9L17.5 7"/>',
+  send: '<path d="M4.5 12L20 4l-5.5 16-3.2-6.6z"/>',
+  home: '<path d="M4 11l8-7 8 7"/><path d="M6 10v9a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-9"/>',
+  people: '<circle cx="9" cy="9" r="3"/><path d="M3.5 19c0-3 2.5-4.5 5.5-4.5s5.5 1.5 5.5 4.5"/><circle cx="17" cy="10" r="2.3"/><path d="M15.5 14.6c2.3.2 4.5 1.4 4.5 4.4"/>',
+  shield: '<path d="M12 3l7.5 3v6c0 4.2-3.1 7.3-7.5 9-4.4-1.7-7.5-4.8-7.5-9V6z"/>',
+  star: '<path d="M12 4l2.3 5 5.2.6-3.9 3.6 1.1 5.3L12 15.9 7.3 18.5l1.1-5.3L4.5 9.6 9.7 9z"/>',
+  coin: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.4"/>',
+};
+
+function icon(name) {
+  return `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+}
+
+const state = {
+  user: null, token: localStorage.getItem(TOKEN_KEY) || '',
+  posts: [], people: [], ads: {}, tab: 'wall',
+  emoji: '✨', regEmoji: '✨', mode: 'login', busy: false,
+};
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+function rankFor(points) {
+  return RANKS.find((rank) => (Number(points) || 0) >= rank.min) || RANKS[RANKS.length - 1];
+}
+
+function toast(message) {
+  const el = $('toast');
+  el.textContent = message;
+  el.classList.remove('hidden');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+
+async function api(path, { method = 'GET', payload } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  const response = await fetch(path, {
+    method,
+    headers,
+    body: payload ? JSON.stringify(payload) : undefined,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'حصل خطأ');
+  return data;
+}
+
+/* ---------- الوقت والمرحلة ---------- */
+function cairoNow() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(new Date());
+  const hour = Number(parts.find((part) => part.type === 'hour')?.value || 0);
+  const minute = parts.find((part) => part.type === 'minute')?.value || '00';
+  return { hour, label: `${String(hour).padStart(2, '0')}:${minute}` };
+}
+
+function phaseFor(hour) {
+  if (hour >= 8 && hour <= 11) return 'sabah';
+  if (hour >= 12 && hour <= 15) return 'gad';
+  if (hour >= 16 && hour <= 23) return 'rawaqan';
+  return 'sehhar';
+}
+
+function tickClock() {
+  const { hour, label } = cairoNow();
+  const phase = phaseFor(hour);
+  document.body.dataset.phase = phase;
+  $('phaseLabel').textContent = PHASES[phase].label;
+  $('timeLabel').textContent = label;
+  $('modalPhase').textContent = PHASES[phase].label;
+  $('modalTime').textContent = label;
+}
+
+/* ---------- التسجيل ---------- */
+function setMode(mode) {
+  state.mode = mode;
+  const register = mode === 'register';
+  $('tabLogin').classList.toggle('active', !register);
+  $('tabRegister').classList.toggle('active', register);
+  $('nameInput').classList.toggle('hidden', !register);
+  $('regEmojis').classList.toggle('hidden', !register);
+  $('consentRow').classList.toggle('hidden', !register);
+  $('authSubmit').textContent = register ? 'أنشئ حساب' : 'دخول';
+  $('passwordInput').autocomplete = register ? 'new-password' : 'current-password';
+  $('loginError').classList.add('hidden');
+}
+
+function buildEmojiPickers() {
+  const row = (container, onPick) => {
+    container.innerHTML = EMOJIS.map((emoji) => (
+      `<button type="button" data-emoji="${esc(emoji)}" aria-pressed="false">${esc(emoji)}</button>`
+    )).join('');
+    container.querySelectorAll('button').forEach((button) => {
+      button.addEventListener('click', () => {
+        container.querySelectorAll('button').forEach((other) => other.setAttribute('aria-pressed', 'false'));
+        button.setAttribute('aria-pressed', 'true');
+        onPick(button.dataset.emoji);
+      });
+    });
+    container.querySelector('button')?.setAttribute('aria-pressed', 'true');
+  };
+  row($('emojis'), (emoji) => { state.emoji = emoji; });
+  row($('regEmojis'), (emoji) => { state.regEmoji = emoji; });
+}
+
+async function submitAuth(event) {
+  event.preventDefault();
+  if (state.busy) return;
+  const phone = $('phoneInput').value.trim();
+  const password = $('passwordInput').value;
+  const error = $('loginError');
+  error.classList.add('hidden');
+  state.busy = true;
+  $('authSubmit').disabled = true;
+  try {
+    const payload = state.mode === 'register'
+      ? { action: 'register', phone, password, username: $('nameInput').value.trim(), emoji: state.regEmoji }
+      : { action: 'login', phone, password };
+    if (state.mode === 'register' && !$('consentBox').checked) {
+      throw new Error('لازم توافق على تخزين الرقم');
+    }
+    const data = await api('/api/auth', { method: 'POST', payload });
+    state.token = data.token;
+    state.user = data.user;
+    localStorage.setItem(TOKEN_KEY, data.token);
+    closeLogin();
+    await refreshAll();
+    toast(`أهلاً ${data.user.username}`);
+  } catch (err) {
+    error.textContent = err.message;
+    error.classList.remove('hidden');
+  } finally {
+    state.busy = false;
+    $('authSubmit').disabled = false;
+  }
+}
+
+function openLogin() { $('login').classList.remove('hidden'); }
+function closeLogin() { $('login').classList.add('hidden'); }
+
+function logout() {
+  state.user = null;
+  state.token = '';
+  localStorage.removeItem(TOKEN_KEY);
+  state.posts = [];
+  renderFeed();
+  renderMine();
+  openLogin();
+}
+
+/* ---------- الساحة ---------- */
+function adBlock(slot) {
+  const html = state.ads[slot];
+  if (!html) return '';
+  return `<div class="ad-slot" data-slot="${esc(slot)}">${html}</div>`;
+}
+
+function postCard(post) {
+  const counts = [
+    ['like', 'heartOutline', post.likes], ['heart', 'heart', post.hearts], ['coffee', 'cup', post.coffees],
+  ].map(([type, glyph, value]) => (
+    `<button class="chip" data-react="${esc(type)}" data-post="${esc(post.id)}" aria-pressed="${post.mine[type] ? 'true' : 'false'}">${icon(glyph)} ${esc(value)}</button>`
+  )).join('');
+
+  const report = post.isMine ? '' : `<button class="chip ghost" data-report="${esc(post.id)}">${icon('flag')} بلاغ</button>`;
+  const remove = post.isMine ? `<button class="chip ghost" data-delete="${esc(post.id)}">${icon('trash')}</button>` : '';
+  const time = new Date(post.timestamp).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' });
+
+  return `<article class="post${post.highlighted ? ' highlight' : ''}" data-post-id="${esc(post.id)}">
+    <div class="ava">${esc(post.emoji)}</div>
+    <div class="body">
+      <div class="head">
+        <span class="name">${esc(post.author)}</span>
+        <span class="rank">${icon('star')} ${esc(post.rank.title)}</span>
+        <span class="at">${esc(time)}</span>
+      </div>
+      <div class="text">${esc(post.text)}</div>
+      <div class="actions">${counts}<button class="chip ghost" data-share="${esc(post.id)}">${icon('share')} مشاركة</button>${report}${remove}</div>
+    </div>
+  </article>`;
+}
+
+function renderFeed() {
+  const feed = $('feed');
+  if (!state.posts.length) {
+    feed.innerHTML = '<div class="empty">لسه مفيش كلام.. ابدأ انت في فضفضة</div>';
+    return;
+  }
+  let html = '';
+  state.posts.forEach((post, index) => {
+    html += postCard(post);
+    // الإعلان بيتحط بس بين بوستين مش متبلّغ عنهم.
+    const next = state.posts[index + 1];
+    if ((index + 1) % 5 === 0 && next && post.adsSafe && next.adsSafe) {
+      html += adBlock('feed_every_5');
+    }
+  });
+  feed.innerHTML = html;
+}
+
+async function loadPosts() {
+  try {
+    const data = await api('/api/posts');
+    state.posts = data.posts || [];
+  } catch {
+    state.posts = [];
+    toast('مش قادر أوصل للسيرفر');
+  }
+  renderFeed();
+}
+
+async function loadAds() {
+  try {
+    const data = await api('/api/ads');
+    state.ads = data.slots || {};
+  } catch {
+    state.ads = {};
+  }
+  $('adTop').classList.toggle('hidden', !state.ads.top_feed);
+  if (state.ads.top_feed) $('adTop').innerHTML = state.ads.top_feed;
+}
+
+async function createPost(event) {
+  event.preventDefault();
+  const input = $('postText');
+  const text = input.value.trim();
+  if (!text) return;
+  if (!state.user) { openLogin(); return; }
+  input.value = '';
+  try {
+    await api('/api/posts', {
+      method: 'POST',
+      payload: { action: 'create', text, emoji: state.emoji, phase: phaseFor(cairoNow().hour) },
+    });
+    await loadPosts();
+    await refreshMe();
+  } catch (err) {
+    toast(err.message);
+    input.value = text;
+  }
+}
+
+async function react(postId, type) {
+  if (!state.user) { openLogin(); return; }
+  try {
+    const data = await api('/api/posts', { method: 'POST', payload: { action: 'react', postId, type } });
+    const post = state.posts.find((item) => item.id === postId);
+    if (post && data.counts) {
+      post.likes = data.counts.likes;
+      post.hearts = data.counts.hearts;
+      post.coffees = data.counts.coffees;
+      post.mine[type] = data.active;
+      renderFeed();
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+function openReport(postId) {
+  const post = state.posts.find((item) => item.id === postId);
+  const menu = document.createElement('div');
+  menu.className = 'card';
+  menu.innerHTML = `<h3>ليه بتبلّغ؟</h3><div class="list">${REASONS.map((reason) => (
+    `<button class="mini" data-reason="${esc(reason)}">${esc(reason)}</button>`
+  )).join('')}</div><p class="small">البوست هيفضل زي ما هو. اللي بيتغير إن مفيش إعلان هيتحط جنبه.</p>`;
+  const article = document.querySelector(`[data-post-id="${postId}"]`);
+  if (!article) return;
+  article.querySelector('.body').appendChild(menu);
+  menu.querySelectorAll('[data-reason]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      try {
+        await api('/api/reports', { method: 'POST', payload: { postId, reason: button.dataset.reason } });
+        if (post) post.adsSafe = false;
+        renderFeed();
+        toast('اتشال من جانب الإعلانات، وفضل زي ما هو');
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+  });
+}
+
+async function removePost(postId) {
+  if (!confirm('تمسح البوست؟')) return;
+  try {
+    await api('/api/posts', { method: 'POST', payload: { action: 'delete', postId } });
+    state.posts = state.posts.filter((post) => post.id !== postId);
+    renderFeed();
+    renderMine();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+function sharePost(postId) {
+  const post = state.posts.find((item) => item.id === postId);
+  if (!post) return;
+  const text = `${post.text} - من فضفضة 💜`;
+  const url = location.origin;
+  if (navigator.share) {
+    navigator.share({ title: 'فضفضة', text, url }).catch(() => {});
+  } else {
+    window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank');
+  }
+}
+
+/* ---------- خواطري ---------- */
+function renderMine() {
+  const panel = $('mine');
+  if (!state.user) {
+    panel.innerHTML = '<div class="card">سجل برقمك عشان تشوف خواطرك.</div>';
+    return;
+  }
+  const points = state.user.points || 0;
+  const rank = rankFor(points);
+  const next = [...RANKS].reverse().find((item) => item.min > points);
+  const target = next ? next.min : points;
+  const percent = next ? Math.min(100, Math.round((points / target) * 100)) : 100;
+  const mine = state.posts.filter((post) => post.isMine);
+
+  panel.innerHTML = `
+    <div class="card">
+      <div class="mine-head">
+        <div class="ava">${esc(state.user.emoji)}</div>
+        <div class="grow">
+          <div><b>${esc(state.user.username)}</b></div>
+          <div class="small">${esc(rank.title)} • عضو في فضفضة</div>
+        </div>
+        <button class="mini" id="logoutBtn" type="button">خروج</button>
+      </div>
+      <div class="points">${icon('coin')} ${esc(points.toLocaleString('ar-EG'))} نقطة</div>
+      <div class="bar"><span style="width:${percent}%"></span></div>
+      <div class="small">${next ? `باقي ${esc((next.min - points).toLocaleString('ar-EG'))} نقطة لـ ${esc(next.title)}` : 'وصلت أعلى مكانة'}</div>
+      <p class="small">النقط مكانة مش فلوس. مفيش سحب ولا تحويل.</p>
+    </div>
+    <div class="card">
+      <h3>خواطري (${esc(mine.length)})</h3>
+      <div class="list">${mine.length ? mine.map((post) => (
+        `<div class="row"><div class="grow"><div class="txt">${esc(post.text)}</div></div>
+         <button class="mini" data-delete="${esc(post.id)}">${icon('trash')}</button></div>`
+      )).join('') : '<div class="small">لسه مفيش حاجة.</div>'}</div>
+    </div>`;
+  $('logoutBtn')?.addEventListener('click', logout);
+}
+
+async function refreshMe() {
+  if (!state.user) return;
+  try {
+    const data = await api('/api/auth');
+    state.user = data.user;
+    renderMine();
+  } catch {
+    /* الجلسة انتهت */
+  }
+}
+
+/* ---------- الناس ---------- */
+async function renderPeople() {
+  const panel = $('people');
+  if (!state.user) {
+    panel.innerHTML = '<div class="card">سجل عشان تشوف الناس.</div>';
+    return;
+  }
+  try {
+    const data = await api('/api/users');
+    state.people = data.people || [];
+  } catch {
+    state.people = [];
+  }
+  panel.innerHTML = `<div class="card"><h3>الناس (${esc(state.people.length)})</h3><div class="list">${state.people.length
+    ? state.people.map((person) => (
+      `<div class="row"><span>${esc(person.emoji)}</span><div class="grow"><b>${esc(person.username)}</b>
+       <div class="small">${esc(person.rank)}</div></div><span class="small">${esc(person.points.toLocaleString('ar-EG'))}</span></div>`
+    )).join('')
+    : '<div class="small">لسه مفيش ناس.</div>'}</div></div>`;
+}
+
+/* ---------- لوحة الأدمن ---------- */
+async function renderAdmin() {
+  const panel = $('admin');
+  if (state.user?.role !== 'admin') {
+    panel.innerHTML = '<div class="card">مش مسموح</div>';
+    return;
+  }
+  let data;
+  try {
+    data = await api('/api/admin');
+  } catch (err) {
+    panel.innerHTML = `<div class="card">${esc(err.message)}</div>`;
+    return;
+  }
+  const slots = ['top_feed', 'feed_every_5', 'login_banner'];
+  panel.innerHTML = `
+    <div class="card">
+      <h3>${icon('shield')} لوحة فضفضة</h3>
+      <div class="stats">
+        <div class="stat"><b>${esc(data.stats.posts)}</b><span>بوست</span></div>
+        <div class="stat"><b>${esc(data.stats.users)}</b><span>مستخدم</span></div>
+        <div class="stat"><b>${esc(data.stats.flagged)}</b><span>متبلّغ عنه</span></div>
+      </div>
+      <p class="small">الأرقام دي من الداتابيز مباشرة.</p>
+    </div>
+    <div class="card">
+      <h3>البلاغات (${esc(data.reports.length)})</h3>
+      <div class="list">${data.reports.length ? data.reports.map((report) => (
+        `<div class="row"><div class="grow"><div class="txt">${esc(report.text || '(البوست اتمسح)')}</div>
+         <div class="small">${esc(report.author || '')} • ${esc(report.reason)}</div></div>
+         <button class="mini" data-restore="${esc(report.postId)}">رجّع الإعلانات</button>
+         <button class="mini" data-admin-delete="${esc(report.postId)}">امسح</button></div>`
+      )).join('') : '<div class="small">مفيش بلاغات.</div>'}</div>
+    </div>
+    <div class="card">
+      <h3>مساحات الإعلانات</h3>
+      ${slots.map((slot) => `
+        <div class="row" style="flex-direction:column;align-items:stretch">
+          <b class="small">${esc(slot)}</b>
+          <textarea data-ad-html="${esc(slot)}" placeholder="كود الإعلان هنا">${esc(state.ads[slot] || '')}</textarea>
+          <div style="display:flex;gap:6px;margin-top:6px">
+            <button class="mini" data-ad-save="${esc(slot)}" data-enabled="1">حفظ وتشغيل</button>
+            <button class="mini" data-ad-save="${esc(slot)}" data-enabled="0">إيقاف</button>
+          </div>
+        </div>`).join('')}
+    </div>`;
+}
+
+/* ---------- التنقل ---------- */
+function switchTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('.tab').forEach((button) => {
+    button.classList.toggle('active', button.dataset.tab === tab);
+  });
+  $('feed').classList.toggle('hidden', tab !== 'wall');
+  $('composer').classList.toggle('hidden', tab !== 'wall' || !state.user);
+  $('adTop').classList.toggle('hidden', tab !== 'wall' || !state.ads.top_feed);
+  $('mine').classList.toggle('hidden', tab !== 'mine');
+  $('people').classList.toggle('hidden', tab !== 'people');
+  $('admin').classList.toggle('hidden', tab !== 'admin');
+  if (tab === 'mine') renderMine();
+  if (tab === 'people') renderPeople();
+  if (tab === 'admin') renderAdmin();
+}
+
+/* ---------- تشغيل ---------- */
+function bindEvents() {
+  $('authForm').addEventListener('submit', submitAuth);
+  $('tabLogin').addEventListener('click', () => setMode('login'));
+  $('tabRegister').addEventListener('click', () => setMode('register'));
+  $('composer').addEventListener('submit', createPost);
+  $('whoBtn').addEventListener('click', () => { if (state.user) switchTab('mine'); else openLogin(); });
+
+  document.querySelectorAll('.tab').forEach((button) => {
+    button.addEventListener('click', () => switchTab(button.dataset.tab));
+  });
+
+  document.addEventListener('click', async (event) => {
+    const target = event.target.closest('button');
+    if (!target) return;
+    if (target.dataset.react) await react(target.dataset.post, target.dataset.react);
+    else if (target.dataset.report) openReport(target.dataset.report);
+    else if (target.dataset.delete) await removePost(target.dataset.delete);
+    else if (target.dataset.share) sharePost(target.dataset.share);
+    else if (target.dataset.restore) {
+      await api('/api/admin', { method: 'POST', payload: { action: 'restoreAds', postId: target.dataset.restore } });
+      await renderAdmin();
+      toast('رجعت الإعلانات جنبه');
+    } else if (target.dataset.adminDelete) {
+      await api('/api/admin', { method: 'POST', payload: { action: 'deletePost', postId: target.dataset.adminDelete } });
+      await loadPosts();
+      await renderAdmin();
+      toast('اتمسح');
+    } else if (target.dataset.adSave) {
+      const slot = target.dataset.adSave;
+      const html = document.querySelector(`[data-ad-html="${slot}"]`).value;
+      await api('/api/ads', { method: 'POST', payload: { slot, html, enabled: target.dataset.enabled === '1' } });
+      await loadAds();
+      await renderAdmin();
+      toast('اتحفظ');
+    }
+  });
+}
+
+async function refreshAll() {
+  if (state.token) {
+    try {
+      const data = await api('/api/auth');
+      state.user = data.user;
+    } catch {
+      state.user = null;
+      state.token = '';
+      localStorage.removeItem(TOKEN_KEY);
+    }
+  }
+  $('login').classList.toggle('hidden', Boolean(state.user));
+  $('composer').classList.toggle('hidden', !state.user || state.tab !== 'wall');
+  $('adminTab').classList.toggle('hidden', state.user?.role !== 'admin');
+  $('whoBtn').classList.toggle('hidden', !state.user);
+  if (state.user) $('whoBtn').textContent = `${state.user.emoji} ${state.user.username}`;
+  await loadAds();
+  await loadPosts();
+  renderMine();
+  if (state.tab === 'admin') renderAdmin();
+  if (state.tab === 'people') renderPeople();
+}
+
+async function start() {
+  buildEmojiPickers();
+  bindEvents();
+  tickClock();
+  setInterval(tickClock, 1000);
+  await refreshAll();
+  if (!state.user) openLogin();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+}
+
+start();

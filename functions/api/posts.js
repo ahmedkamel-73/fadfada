@@ -1,11 +1,127 @@
-export async function onRequest({request, env}) {
-  const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Content-Type':'application/json'};
-  if(request.method==='OPTIONS') return new Response(null,{headers:cors});
-  const DB=env.DB;
-  async function verifyJWT(req){const a=req.headers.get('Authorization'); if(!a) return null; const t=a.split(' ')[1]; if(!t) return null; try{const [h,b,s]=t.split('.'); const data=`${h}.${b}`; const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.JWT_SECRET),{name:'HMAC',hash:'SHA-256'},false,['verify']); const buf=Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)); const ok=await crypto.subtle.verify('HMAC',k,buf,new TextEncoder().encode(data)); if(!ok) return null; const p=JSON.parse(atob(b)); if(p.exp&&p.exp<Date.now()) return null; return p;}catch(e){return null;}}
-  if(request.method==='GET'){const r=await DB.prepare("SELECT * FROM posts ORDER BY timestamp DESC LIMIT 100").all(); return new Response(JSON.stringify(r.results||[]),{headers:cors});}
-  const b=await request.json().catch(()=>({})); const {id,authorPhone,author,emoji,text,phase,isSehhar,action,postId,type,reactorPhone}=b;
-  if(action==='create'){await DB.prepare("INSERT INTO posts (id,authorPhone,author,emoji,text,phase,timestamp,isSehhar,likedBy,heartedBy,coffeedBy,likes,hearts,coffees) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,'[]','[]','[]',0,0,0)").bind(id,authorPhone,author,emoji,text.slice(0,180),phase,Date.now(),isSehhar?1:0).run(); return new Response(JSON.stringify({ok:true}),{headers:cors});}
-  if(action==='react'){const post=await DB.prepare("SELECT * FROM posts WHERE id=?1").bind(postId).first(); if(!post) return new Response(JSON.stringify({error:'not found'}),{status:404,headers:cors}); let liked=JSON.parse(post.likedBy||'[]'), hearted=JSON.parse(post.heartedBy||'[]'), coffeed=JSON.parse(post.coffeedBy||'[]'); let field,col,pts; if(type==='like'){field='likes';col='likedBy';pts=1} if(type==='heart'){field='hearts';col='heartedBy';pts=2} if(type==='coffee'){field='coffees';col='coffeedBy';pts=5} const arr=type==='like'?liked:type==='heart'?hearted:coffeed; const has=arr.includes(reactorPhone); if(has){const na=arr.filter(p=>p!==reactorPhone); await DB.prepare(`UPDATE posts SET ${field}=${field}-1, ${col}=?1 WHERE id=?2`).bind(JSON.stringify(na),postId).run(); await DB.prepare("UPDATE users SET points=MAX(0,points-?1) WHERE phone=?2").bind(pts,post.authorPhone).run();}else{arr.push(reactorPhone); await DB.prepare(`UPDATE posts SET ${field}=${field}+1, ${col}=?1 WHERE id=?2`).bind(JSON.stringify(arr),postId).run(); await DB.prepare("UPDATE users SET points=points+?1 WHERE phone=?2").bind(pts,post.authorPhone).run();} return new Response(JSON.stringify({ok:true}),{headers:cors});}
-  return new Response(JSON.stringify({error:'action'}),{status:400,headers:cors});
+import { body, cleanText, fail, json, preflight } from '../_lib/http.js';
+import { AuthError, currentUser, requireUser } from '../_lib/auth.js';
+import { isHighlighted, rankFor } from '../_lib/rank.js';
+
+const POINTS = { like: 1, heart: 2, coffee: 5 };
+const FIELDS = {
+  like: { count: 'likes', list: 'liked_by' },
+  heart: { count: 'hearts', list: 'hearted_by' },
+  coffee: { count: 'coffees', list: 'coffeed_by' },
+};
+
+function publicPost(row, viewer) {
+  const mine = {};
+  for (const [type, field] of Object.entries(FIELDS)) {
+    let list = [];
+    try { list = JSON.parse(row[field.list] || '[]'); } catch { list = []; }
+    mine[type] = Boolean(viewer && list.includes(viewer.id));
+  }
+  const rank = rankFor(row.author_points);
+  return {
+    id: row.id,
+    author: row.author,
+    emoji: row.emoji,
+    text: row.text,
+    phase: row.phase,
+    likes: row.likes,
+    hearts: row.hearts,
+    coffees: row.coffees,
+    timestamp: row.timestamp,
+    isSehhar: Boolean(row.is_sehhar),
+    adsSafe: Boolean(row.ads_safe),
+    rank: { title: rank.title, badge: rank.badge },
+    highlighted: isHighlighted(row.author_points),
+    isMine: Boolean(viewer && row.author_id === viewer.id),
+    mine,
+  };
+}
+
+export async function onRequest({ request, env }) {
+  const early = preflight(request);
+  if (early) return early;
+
+  try {
+    const viewer = await currentUser(request, env);
+
+    if (request.method === 'GET') {
+      const result = await env.DB.prepare(
+        `SELECT p.*, u.points AS author_points
+           FROM posts p LEFT JOIN users u ON u.id = p.author_id
+          ORDER BY p.timestamp DESC LIMIT 100`,
+      ).all();
+      return json({ posts: (result.results || []).map((row) => publicPost(row, viewer)) });
+    }
+
+    if (request.method !== 'POST') return fail('method', 405);
+
+    const user = await requireUser(request, env);
+    const data = await body(request);
+    const action = cleanText(data.action, 20);
+
+    if (action === 'create') {
+      const text = cleanText(data.text, 180);
+      if (text.length < 1) return fail('اكتب حاجة الأول');
+      const recent = await env.DB.prepare(
+        'SELECT COUNT(*) AS n FROM posts WHERE author_id = ?1 AND timestamp > ?2',
+      ).bind(user.id, Date.now() - 10 * 60 * 1000).first();
+      if ((recent?.n || 0) >= 5) return fail('بتبعت بسرعة، استنى شوية', 429);
+
+      const phase = ['sabah', 'gad', 'rawaqan', 'sehhar'].includes(data.phase) ? data.phase : 'sabah';
+      const emoji = typeof data.emoji === 'string' ? data.emoji.slice(0, 4) : '✨';
+      const id = crypto.randomUUID();
+      const now = Date.now();
+      await env.DB.prepare(
+        `INSERT INTO posts (id, author_id, author, emoji, text, phase, timestamp, is_sehhar, ads_safe)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1)`,
+      ).bind(id, user.id, user.username, emoji, text, phase, now, phase === 'sehhar' ? 1 : 0).run();
+
+      return json({ post: publicPost({
+        id, author: user.username, emoji, text, phase, likes: 0, hearts: 0, coffees: 0,
+        liked_by: '[]', hearted_by: '[]', coffeed_by: '[]', timestamp: now,
+        is_sehhar: phase === 'sehhar' ? 1 : 0, ads_safe: 1, author_points: user.points,
+      }, user) });
+    }
+
+    if (action === 'react') {
+      const type = cleanText(data.type, 10);
+      const postId = cleanText(data.postId, 64);
+      if (!FIELDS[type]) return fail('نوع التفاعل غلط');
+      const post = await env.DB.prepare('SELECT * FROM posts WHERE id = ?1').bind(postId).first();
+      if (!post) return fail('البوست مش موجود', 404);
+      if (post.author_id === user.id) return fail('متقدرش تتفاعل مع بوستك', 403);
+
+      const { count, list } = FIELDS[type];
+      let actors = [];
+      try { actors = JSON.parse(post[list] || '[]'); } catch { actors = []; }
+      const has = actors.includes(user.id);
+      const next = has ? actors.filter((id) => id !== user.id) : [...actors, user.id];
+      const step = has ? -1 : 1;
+      const delta = has ? -POINTS[type] : POINTS[type];
+
+      await env.DB.prepare(
+        `UPDATE posts SET ${count} = MAX(0, ${count} + ?1), ${list} = ?2 WHERE id = ?3`,
+      ).bind(step, JSON.stringify(next), postId).run();
+      await env.DB.prepare(
+        'UPDATE users SET points = MAX(0, points + ?1) WHERE id = ?2',
+      ).bind(delta, post.author_id).run();
+
+      const fresh = await env.DB.prepare('SELECT likes, hearts, coffees FROM posts WHERE id = ?1').bind(postId).first();
+      return json({ ok: true, active: !has, counts: fresh });
+    }
+
+    if (action === 'delete') {
+      const postId = cleanText(data.postId, 64);
+      const post = await env.DB.prepare('SELECT author_id FROM posts WHERE id = ?1').bind(postId).first();
+      if (!post) return fail('البوست مش موجود', 404);
+      if (post.author_id !== user.id && user.role !== 'admin') return fail('مش مسموح', 403);
+      await env.DB.prepare('DELETE FROM posts WHERE id = ?1').bind(postId).run();
+      await env.DB.prepare('DELETE FROM reports WHERE post_id = ?1').bind(postId).run();
+      return json({ ok: true });
+    }
+
+    return fail('action غلط');
+  } catch (error) {
+    if (error instanceof AuthError) return fail(error.message, error.status);
+    return fail('حصل خطأ في السيرفر', 500);
+  }
 }

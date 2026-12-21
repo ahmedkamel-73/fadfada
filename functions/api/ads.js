@@ -1,8 +1,34 @@
-export async function onRequest({request, env}) {
-  const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Content-Type':'application/json'};
-  if(request.method==='OPTIONS') return new Response(null,{headers:cors});
-  const DB=env.DB;
-  if(request.method==='GET'){const r=await DB.prepare("SELECT * FROM ads").all(); const slots={}; for(const row of (r.results||[])) slots[row.slot]=row; return new Response(JSON.stringify({ok:true,slots}),{headers:cors});}
-  if(request.method==='POST'){const b=await request.json().catch(()=>({})); const {slot,html,adminPass}=b; async function sha256(s){const buf=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));return [...new Uint8Array(buf)].map(x=>x.toString(16).padStart(2,'0')).join('');} const ih=await sha256(adminPass||''); if(ih!=='82a10f2ca79e1d9740da9c7b49b26eeee57c78c04f7fb4eb9c7c3d618392e5e4') return new Response(JSON.stringify({error:'باسورد غلط'}),{status:401,headers:cors}); await DB.prepare("INSERT INTO ads (slot,html,updated_at) VALUES (?1,?2,?3) ON CONFLICT(slot) DO UPDATE SET html=?2, updated_at=?3").bind(slot,html,Date.now()).run(); return new Response(JSON.stringify({ok:true}),{headers:cors});}
-  return new Response(JSON.stringify({error:'method'}),{status:400,headers:cors});
+import { body, cleanText, fail, json, preflight } from '../_lib/http.js';
+import { AuthError, requireAdmin } from '../_lib/auth.js';
+
+const SLOTS = ['top_feed', 'feed_every_5', 'login_banner'];
+
+export async function onRequest({ request, env }) {
+  const early = preflight(request);
+  if (early) return early;
+
+  if (request.method === 'GET') {
+    const result = await env.DB.prepare('SELECT slot, enabled, html FROM ads WHERE enabled = 1').all();
+    const slots = {};
+    for (const row of result.results || []) slots[row.slot] = row.html;
+    return json({ slots });
+  }
+
+  try {
+    await requireAdmin(request, env);
+    if (request.method !== 'POST') return fail('method', 405);
+    const data = await body(request);
+    const slot = cleanText(data.slot, 40);
+    if (!SLOTS.includes(slot)) return fail('المساحة غلط');
+    const html = String(data.html ?? '').slice(0, 4000);
+    const enabled = data.enabled ? 1 : 0;
+    await env.DB.prepare(
+      `INSERT INTO ads (slot, enabled, html, updated_at) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(slot) DO UPDATE SET enabled = ?2, html = ?3, updated_at = ?4`,
+    ).bind(slot, enabled, html, Date.now()).run();
+    return json({ ok: true });
+  } catch (error) {
+    if (error instanceof AuthError) return fail(error.message, error.status);
+    return fail('حصل خطأ في السيرفر', 500);
+  }
 }

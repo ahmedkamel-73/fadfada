@@ -1,1 +1,12 @@
-{"name": "fadfada", "version": "2.1.0", "scripts": {"dev": "wrangler pages dev . --d1=DB"}}
+{
+  "name": "fadfada",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev/server.mjs",
+    "seed": "node dev/seed.mjs",
+    "test": "node tests/smoke.mjs",
+    "deploy": "wrangler pages deploy . --project-name=fadfada"
+  }
+}
