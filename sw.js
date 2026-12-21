@@ -1,6 +1,6 @@
 // الكاش بيتحدّث: الصفحة network-first، والملفات الثابتة cache-first، والـ API عمره ما بيتخزن.
-const CACHE = 'fadfada-v3';
-const STATIC = ['/styles.css', '/app.js', '/manifest.json', '/icon.svg'];
+const CACHE = 'fadfada-v4';
+const STATIC = ['/styles.css', '/app.js', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', '/og.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(STATIC)).then(() => self.skipWaiting()));

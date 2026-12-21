@@ -102,6 +102,23 @@ const restore = await call('/api/admin', { method: 'POST', token: adminToken, pa
 const afterRestore = await call('/api/posts');
 check('الأدمن يقدر يرجّع الإعلانات', restore.status === 200 && afterRestore.data.posts.find((post) => post.id === postId)?.adsSafe === true);
 
+console.log('— صفحة البوست الواحد');
+const onePost = await call(`/api/posts?id=${postId}`);
+check('البوست الواحد بيتجاب بالـ id', onePost.status === 200 && onePost.data.post?.id === postId);
+check('مفيش رقم تليفون في رد البوست الواحد', !phonePattern.test(JSON.stringify(onePost.data)));
+const noPost = await call('/api/posts?id=00000000-0000-0000-0000-000000000000');
+check('بوست مش موجود بيرجع 404', noPost.status === 404);
+const pageOk = await fetch(`${BASE}/p/${postId}`);
+const pageHtml = await pageOk.text();
+check('صفحة /p/{id} بتفتح', pageOk.status === 200);
+check('فيها og:title', /property="og:title"/.test(pageHtml));
+check('فيها og:description بنص البوست', /property="og:description" content="[^"]+/.test(pageHtml));
+check('فيها og:image و og:url', /property="og:image"/.test(pageHtml) && /property="og:url"/.test(pageHtml));
+check('مفيش تكرار لميتا الأوپن جراف', (pageHtml.match(/property="og:title"/g) || []).length === 1);
+const pageGone = await fetch(`${BASE}/p/00000000-0000-0000-0000-000000000000`);
+const goneHtml = await pageGone.text();
+check('صفحة بوست ممسوح بتقول كده بوضوح', pageGone.status === 404 && goneHtml.includes('البوست ده مش موجود'));
+
 console.log('— الحذف');
 const delOther = await call('/api/posts', { method: 'POST', token: tokenB, payload: { action: 'delete', postId } });
 check('متقدرش تمسح بوست غيرك', delOther.status === 403);

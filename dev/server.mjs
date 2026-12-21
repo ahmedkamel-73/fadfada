@@ -42,11 +42,37 @@ const routes = {
 const secret = await loadSecret();
 const DB = createD1(DB_FILE);
 DB.exec(await readFile(join(ROOT, 'schema.sql'), 'utf8'));
-const env = { DB, JWT_SECRET: secret };
+const env = {
+  DB,
+  JWT_SECRET: secret,
+  // في كلاودفلير env.ASSETS بيجيب الملفات الثابتة؛ هنا بنعمل نفس الشكل محلياً.
+  ASSETS: {
+    fetch: async () => new Response(await readFile(join(ROOT, 'index.html')), {
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    }),
+  },
+};
 
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, `http://localhost:${PORT}`);
   const path = url.pathname;
+
+  const single = path.match(/^\/p\/([^/]+)\/?$/);
+  if (single) {
+    try {
+      const module = await import('../functions/p/[id].js');
+      const webRequest = new Request(`http://localhost:${PORT}${path}`, { method: request.method, headers: request.headers });
+      const result = await module.onRequest({ request: webRequest, env, params: { id: decodeURIComponent(single[1]) } });
+      const text = await result.text();
+      response.writeHead(result.status, Object.fromEntries(result.headers.entries()));
+      response.end(text);
+    } catch (error) {
+      console.error('single post error', error);
+      response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      response.end('حصل خطأ');
+    }
+    return;
+  }
 
   if (routes[path]) {
     try {
@@ -54,7 +80,7 @@ const server = createServer(async (request, response) => {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
       const payload = Buffer.concat(chunks).toString('utf8');
-      const webRequest = new Request(`http://localhost:${PORT}${path}`, {
+      const webRequest = new Request(`http://localhost:${PORT}${url.pathname}${url.search}`, {
         method: request.method,
         headers: request.headers,
         body: request.method === 'GET' || request.method === 'HEAD' ? undefined : payload,

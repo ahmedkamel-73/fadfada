@@ -5,8 +5,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>فضفضة</title>
 <meta name="theme-color" content="#0F172A">
+<meta name="description" content="فضفضة — مساحة مجهولة تكتب فيها الكلام اللي مش بتقوله لحد. اقرأ من غير ما تسجل.">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.json">
+<!--og:start-->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="فضفضة">
+<meta property="og:title" content="فضفضة — الكلام اللي مش بتقوله لحد">
+<meta property="og:description" content="مساحة مجهولة تكتب فيها اللي جواك، وتقرا اللي ناس تانية كتبته. اقرأ من غير ما تسجل.">
+<meta property="og:image" content="https://fadfada-9uh.pages.dev/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://fadfada-9uh.pages.dev/">
+<meta name="twitter:card" content="summary_large_image">
+<!--og:end-->
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body id="body" data-phase="sabah">
@@ -23,7 +37,16 @@
 </header>
 
 <main class="wrap">
+  <div id="installBar" class="install-bar hidden">
+    <span class="install-txt">خلي فضفضة على شاشتك</span>
+    <button id="installBtn" class="install-go" type="button">ضيفها</button>
+    <button id="installNo" class="install-no" type="button" aria-label="قفل التنبيه">×</button>
+  </div>
   <div id="adTop" class="ad-slot hidden" data-slot="top_feed"></div>
+  <div id="guestBar" class="guest-bar hidden">
+    <span>اقرأ براحتك. لو عايز تكتب، اعمل حساب في ثانية.</span>
+    <button id="guestBtn" class="guest-go" type="button">سجل</button>
+  </div>
 
   <form id="composer" class="composer hidden">
     <div class="emojis" id="emojis"></div>
@@ -75,7 +98,7 @@
   </div>
 </div>
 
-<div id="toast" class="toast hidden"></div>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 <script src="/app.js" type="module"></script>
 </body>
 </html>

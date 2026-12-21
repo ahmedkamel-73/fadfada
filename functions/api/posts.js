@@ -44,6 +44,17 @@ export async function onRequest({ request, env }) {
     const viewer = await currentUser(request, env);
 
     if (request.method === 'GET') {
+      const url = new URL(request.url);
+      const wanted = cleanText(url.searchParams.get('id'), 64);
+      if (wanted) {
+        const row = await env.DB.prepare(
+          `SELECT p.*, u.points AS author_points
+             FROM posts p LEFT JOIN users u ON u.id = p.author_id
+            WHERE p.id = ?1`,
+        ).bind(wanted).first();
+        if (!row) return fail('البوست مش موجود', 404);
+        return json({ post: publicPost(row, viewer) });
+      }
       const result = await env.DB.prepare(
         `SELECT p.*, u.points AS author_points
            FROM posts p LEFT JOIN users u ON u.id = p.author_id

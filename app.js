@@ -37,7 +37,14 @@ const state = {
   user: null, token: localStorage.getItem(TOKEN_KEY) || '',
   posts: [], people: [], ads: {}, tab: 'wall',
   emoji: '✨', regEmoji: '✨', mode: 'login', busy: false,
+  singleId: null, single: null, singleMissing: false,
 };
+
+// لينك البوست الواحد: /p/{id}
+function singleIdFromPath() {
+  const hit = location.pathname.match(/^\/p\/([^/?#]+)\/?$/);
+  return hit ? decodeURIComponent(hit[1]) : null;
+}
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => (
@@ -206,8 +213,36 @@ function postCard(post) {
   </article>`;
 }
 
+const GLYPH = { like: 'heartOutline', heart: 'heart', coffee: 'cup' };
+
+// بنحدّث أزرار التفاعل في مكانها بدل ما نعيد رسم الساحة كلها.
+function patchReactions(post) {
+  const article = document.querySelector(`[data-post-id="${post.id}"]`);
+  if (!article) return;
+  article.querySelectorAll('[data-react]').forEach((button) => {
+    const type = button.dataset.react;
+    const value = type === 'like' ? post.likes : type === 'heart' ? post.hearts : post.coffees;
+    button.setAttribute('aria-pressed', post.mine[type] ? 'true' : 'false');
+    button.innerHTML = `${icon(GLYPH[type])} ${esc(value)}`;
+  });
+}
+
 function renderFeed() {
   const feed = $('feed');
+  if (state.singleId) {
+    if (state.singleMissing) {
+      feed.innerHTML = `<div class="card single-missing"><h3>البوست ده مش موجود</h3>
+        <p class="small">يمكن صاحبه مسحه، أو اللينك غلط.</p>
+        <a class="file-button" href="/">روح للساحة</a></div>`;
+      return;
+    }
+    if (state.single) {
+      feed.innerHTML = `<a class="back-home" href="/">${icon('home')} الساحة</a>${postCard(state.single)}`;
+      return;
+    }
+    feed.innerHTML = '<div class="empty">بنحمّل البوست..</div>';
+    return;
+  }
   if (!state.posts.length) {
     feed.innerHTML = '<div class="empty">لسه مفيش كلام.. ابدأ انت في فضفضة</div>';
     return;
@@ -225,12 +260,28 @@ function renderFeed() {
 }
 
 async function loadPosts() {
+  if (state.singleId) return loadSinglePost();
   try {
     const data = await api('/api/posts');
     state.posts = data.posts || [];
   } catch {
     state.posts = [];
     toast('مش قادر أوصل للسيرفر');
+  }
+  renderFeed();
+}
+
+async function loadSinglePost() {
+  try {
+    const data = await api(`/api/posts?id=${encodeURIComponent(state.singleId)}`);
+    if (!data.post) throw new Error('مش موجود');
+    state.single = data.post;
+    state.singleMissing = false;
+    state.posts = [data.post];
+  } catch {
+    state.single = null;
+    state.singleMissing = true;
+    state.posts = [];
   }
   renderFeed();
 }
@@ -276,7 +327,7 @@ async function react(postId, type) {
       post.hearts = data.counts.hearts;
       post.coffees = data.counts.coffees;
       post.mine[type] = data.active;
-      renderFeed();
+      patchReactions(post);
     }
   } catch (err) {
     toast(err.message);
@@ -319,14 +370,20 @@ async function removePost(postId) {
   }
 }
 
-function sharePost(postId) {
+async function sharePost(postId) {
   const post = state.posts.find((item) => item.id === postId);
-  if (!post) return;
-  const text = `${post.text} - من فضفضة 💜`;
-  const url = location.origin;
+  const url = `${location.origin}/p/${encodeURIComponent(postId)}`;
+  const text = post ? post.text : 'من فضفضة';
   if (navigator.share) {
-    navigator.share({ title: 'فضفضة', text, url }).catch(() => {});
-  } else {
+    try {
+      await navigator.share({ title: 'فضفضة', text, url });
+      return;
+    } catch { /* المستخدم قفل الشير */ }
+  }
+  try {
+    await navigator.clipboard.writeText(`${text}\n${url}`);
+    toast('اتنسخ لينك البوست');
+  } catch {
     window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank');
   }
 }
@@ -450,14 +507,52 @@ async function renderAdmin() {
     </div>`;
 }
 
+/* ---------- التثبيت على الشاشة ---------- */
+let installPrompt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+function hideInstall() {
+  $('installBar').classList.add('hidden');
+}
+
+function setupInstall() {
+  if (standalone()) return;
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    installPrompt = event;
+    if (localStorage.getItem('install_dismissed')) return;
+    $('installBar').classList.remove('hidden');
+  });
+  window.addEventListener('appinstalled', () => {
+    installPrompt = null;
+    hideInstall();
+    toast('اتثبتت على الشاشة');
+  });
+  $('installBtn').addEventListener('click', async () => {
+    if (!installPrompt) { hideInstall(); return; }
+    installPrompt.prompt();
+    try { await installPrompt.userChoice; } catch { /* اتقفل */ }
+    installPrompt = null;
+    hideInstall();
+  });
+  $('installNo').addEventListener('click', () => {
+    localStorage.setItem('install_dismissed', '1');
+    hideInstall();
+  });
+}
+
 /* ---------- التنقل ---------- */
 function switchTab(tab) {
   state.tab = tab;
   document.querySelectorAll('.tab').forEach((button) => {
-    button.classList.toggle('active', button.dataset.tab === tab);
+    const on = button.dataset.tab === tab;
+    button.classList.toggle('active', on);
+    if (on) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
   });
   $('feed').classList.toggle('hidden', tab !== 'wall');
-  $('composer').classList.toggle('hidden', tab !== 'wall' || !state.user);
+  $('composer').classList.toggle('hidden', tab !== 'wall' || !state.user || Boolean(state.singleId));
+  $('guestBar').classList.toggle('hidden', tab !== 'wall' || Boolean(state.user) || Boolean(state.singleId));
   $('adTop').classList.toggle('hidden', tab !== 'wall' || !state.ads.top_feed);
   $('mine').classList.toggle('hidden', tab !== 'mine');
   $('people').classList.toggle('hidden', tab !== 'people');
@@ -518,7 +613,8 @@ async function refreshAll() {
     }
   }
   $('login').classList.toggle('hidden', Boolean(state.user));
-  $('composer').classList.toggle('hidden', !state.user || state.tab !== 'wall');
+  $('guestBar').classList.toggle('hidden', Boolean(state.user) || state.tab !== 'wall' || Boolean(state.singleId));
+  $('composer').classList.toggle('hidden', !state.user || state.tab !== 'wall' || Boolean(state.singleId));
   $('adminTab').classList.toggle('hidden', state.user?.role !== 'admin');
   $('whoBtn').classList.toggle('hidden', !state.user);
   if (state.user) $('whoBtn').textContent = `${state.user.emoji} ${state.user.username}`;
@@ -530,12 +626,14 @@ async function refreshAll() {
 }
 
 async function start() {
+  state.singleId = singleIdFromPath();
   buildEmojiPickers();
   bindEvents();
+  setupInstall();
+  $('guestBtn').addEventListener('click', openLogin);
   tickClock();
   setInterval(tickClock, 1000);
   await refreshAll();
-  if (!state.user) openLogin();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
