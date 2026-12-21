@@ -235,3 +235,6 @@ textarea { width: 100%; min-height: 70px; border-radius: 14px; border: 1px solid
 /* ---------- عدّاد لمة السهرانين ---------- */
 .expiry { margin-top: 8px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .expiry.soon { color: #b45309; font-weight: 700; opacity: 1; }
+
+/* ---------- حسوا زي كده ---------- */
+.felt { margin-top: 8px; font-size: 11px; color: var(--muted); }

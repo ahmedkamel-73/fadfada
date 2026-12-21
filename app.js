@@ -287,11 +287,20 @@ function postCard(post) {
       </div>
       <div class="text">${esc(post.text)}</div>${expiry}
       <div class="actions">${counts}<button class="chip ghost" data-share="${esc(post.id)}" aria-label="شارك البوست">${icon('share')} مشاركة</button>${report}${remove}</div>
+      <div class="felt${post.felt ? '' : ' hidden'}" data-felt="${esc(post.id)}">${esc(feltText(post.felt))}</div>
     </div>
   </article>`;
 }
 
 const GLYPH = { like: 'heartOutline', heart: 'heart', coffee: 'cup' };
+
+// سطر واحد بيقول للكاتب إنه مش لوحده.
+function feltText(count) {
+  if (!count) return '';
+  if (count === 1) return 'واحد حس زي كده';
+  if (count === 2) return 'اتنين حسوا زي كده';
+  return `${count.toLocaleString('ar-EG')} حسوا زي كده`;
+}
 
 // بنحدّث أزرار التفاعل في مكانها بدل ما نعيد رسم الساحة كلها.
 function patchReactions(post) {
@@ -303,6 +312,11 @@ function patchReactions(post) {
     button.setAttribute('aria-pressed', post.mine[type] ? 'true' : 'false');
     button.innerHTML = `${icon(GLYPH[type])} ${esc(value)}`;
   });
+  const felt = article.querySelector('[data-felt]');
+  if (felt) {
+    felt.textContent = feltText(post.felt);
+    felt.classList.toggle('hidden', !post.felt);
+  }
 }
 
 function renderFeed() {
@@ -491,6 +505,7 @@ async function react(postId, type) {
       post.hearts = data.counts.hearts;
       post.coffees = data.counts.coffees;
       post.mine[type] = data.active;
+      if (typeof data.felt === 'number') post.felt = data.felt;
       patchReactions(post);
     }
   } catch (err) {

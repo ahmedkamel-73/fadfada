@@ -129,6 +129,17 @@ const pointsInjection = await call('/api/posts', { method: 'POST', token: tokenB
 const meB = await call('/api/auth', { token: tokenB });
 check('النقط مش بتتقبل من العميل', meB.data.user?.points === 0, JSON.stringify(meB.data.user));
 
+console.log('— حسوا زي كده');
+const feltFeed = await call('/api/posts?limit=50');
+const feltPost = feltFeed.data.posts.find((post) => post.id === postId);
+check('البوست بيرجع عدد اللي حسوا', typeof feltPost?.felt === 'number', JSON.stringify(feltPost?.felt));
+const feltBefore = feltPost?.felt ?? 0;
+const secondReact = await call('/api/posts', { method: 'POST', token: tokenB, payload: { action: 'react', postId, type: 'coffee' } });
+check('نفس المستخدم بيتحسب مرة واحدة', secondReact.data.felt === feltBefore, `قبل ${feltBefore} بعد ${secondReact.data.felt}`);
+const regD = await registerOrLogin(`تجربة د ${run}`, ip(11));
+const thirdReact = await call('/api/posts', { method: 'POST', token: regD.data.token, payload: { action: 'react', postId, type: 'like' } });
+check('مستخدم جديد بيزود العدد', thirdReact.data.felt === feltBefore + 1, JSON.stringify(thirdReact.data));
+
 console.log('— البلاغات');
 const report = await call('/api/reports', { method: 'POST', token: tokenB, payload: { postId, reason: 'شتيمة' } });
 check('البلاغ بيتسجل', report.status === 200);

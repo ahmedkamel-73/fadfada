@@ -23,6 +23,17 @@ const FIELDS = {
   coffee: { count: 'coffees', list: 'coffeed_by' },
 };
 
+// اللي حسّوا زي كده: كل واحد اتسجل في أي نوع تفاعل، مرة واحدة بس.
+function feltCount(row) {
+  const people = new Set();
+  for (const { list } of Object.values(FIELDS)) {
+    let actors = [];
+    try { actors = JSON.parse(row[list] || '[]'); } catch { actors = []; }
+    for (const id of actors) people.add(id);
+  }
+  return people.size;
+}
+
 function publicPost(row, viewer) {
   const mine = {};
   for (const [type, field] of Object.entries(FIELDS)) {
@@ -40,6 +51,7 @@ function publicPost(row, viewer) {
     likes: row.likes,
     hearts: row.hearts,
     coffees: row.coffees,
+    felt: feltCount(row),
     timestamp: row.timestamp,
     isSehhar: Boolean(row.is_sehhar),
     expiresAt: row.expires_at || null,
@@ -168,8 +180,14 @@ export async function onRequest({ request, env }) {
         'UPDATE users SET points = MAX(0, points + ?1) WHERE id = ?2',
       ).bind(delta, post.author_id).run();
 
-      const fresh = await env.DB.prepare('SELECT likes, hearts, coffees FROM posts WHERE id = ?1').bind(postId).first();
-      return json({ ok: true, active: !has, counts: fresh });
+      const fresh = await env.DB.prepare(
+        'SELECT likes, hearts, coffees, liked_by, hearted_by, coffeed_by FROM posts WHERE id = ?1',
+      ).bind(postId).first();
+      return json({
+        ok: true, active: !has,
+        counts: { likes: fresh.likes, hearts: fresh.hearts, coffees: fresh.coffees },
+        felt: feltCount(fresh),
+      });
     }
 
     if (action === 'delete') {
