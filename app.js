@@ -228,6 +228,41 @@ function timeLabel(timestamp) {
   return day === today ? clock : `${day} • ${clock}`;
 }
 
+// عدّاد لمة السهرانين: البوست مؤقت، وبيبان فاضل له قد إيه.
+function expiryText(expiresAt) {
+  const left = Number(expiresAt) - Date.now();
+  if (left <= 0) return '';
+  if (left >= 3600000) {
+    const hours = Math.ceil(left / 3600000);
+    if (hours === 1) return 'فاضل ساعة ويختفي';
+    if (hours === 2) return 'فاضل ساعتين ويختفي';
+    if (hours <= 10) return `فاضل ${hours} ساعات ويختفي`;
+    return `فاضل ${hours} ساعة ويختفي`;
+  }
+  const mins = Math.max(1, Math.round(left / 60000));
+  return mins === 1 ? 'فاضل دقيقة ويختفي' : `فاضل ${mins} دقيقة ويختفي`;
+}
+
+function tickExpiry() {
+  const now = Date.now();
+  let removed = false;
+  document.querySelectorAll('[data-expiry]').forEach((el) => {
+    const at = Number(el.dataset.expiry);
+    if (!at) return;
+    if (at - now <= 0) {
+      el.closest('.post')?.remove();
+      removed = true;
+      return;
+    }
+    el.textContent = expiryText(at);
+    el.classList.toggle('soon', at - now < 2 * 3600000);
+  });
+  if (removed) {
+    state.posts = state.posts.filter((post) => !post.expiresAt || Number(post.expiresAt) > now);
+    state.myPosts = state.myPosts.filter((post) => !post.expiresAt || Number(post.expiresAt) > now);
+  }
+}
+
 function postCard(post) {
   const counts = [
     ['like', 'heartOutline', post.likes, 'إعجاب'], ['heart', 'heart', post.hearts, 'قلب'], ['coffee', 'cup', post.coffees, 'قهوة'],
@@ -238,6 +273,9 @@ function postCard(post) {
   const report = post.isMine ? '' : `<button class="chip ghost" data-report="${esc(post.id)}" aria-label="بلاغ">${icon('flag')} بلاغ</button>`;
   const remove = post.isMine ? `<button class="chip ghost" data-delete="${esc(post.id)}" aria-label="امسح البوست">${icon('trash')}</button>` : '';
   const time = timeLabel(post.timestamp);
+  const expiry = post.expiresAt
+    ? `<div class="expiry${Number(post.expiresAt) - Date.now() < 2 * 3600000 ? ' soon' : ''}" data-expiry="${esc(post.expiresAt)}">${esc(expiryText(post.expiresAt))}</div>`
+    : '';
 
   return `<article class="post${post.highlighted ? ' highlight' : ''}" data-post-id="${esc(post.id)}">
     <div class="ava">${esc(post.emoji)}</div>
@@ -247,7 +285,7 @@ function postCard(post) {
         <span class="rank">${icon('star')} ${esc(post.rank.title)}</span>
         <span class="at">${esc(time)}</span>
       </div>
-      <div class="text">${esc(post.text)}</div>
+      <div class="text">${esc(post.text)}</div>${expiry}
       <div class="actions">${counts}<button class="chip ghost" data-share="${esc(post.id)}" aria-label="شارك البوست">${icon('share')} مشاركة</button>${report}${remove}</div>
     </div>
   </article>`;
@@ -819,6 +857,8 @@ async function start() {
   updateCount();
   tickClock();
   setInterval(tickClock, 1000);
+  tickExpiry();
+  setInterval(tickExpiry, 30000);
   setInterval(autoRefresh, 60000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {

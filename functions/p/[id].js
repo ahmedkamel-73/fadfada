@@ -44,8 +44,8 @@ export async function onRequest({ request, env, params }) {
   let post = null;
   try {
     post = await env.DB.prepare(
-      'SELECT text, author, timestamp FROM posts WHERE id = ?1',
-    ).bind(id).first();
+      'SELECT text, author, timestamp FROM posts WHERE id = ?1 AND (expires_at IS NULL OR expires_at > ?2)',
+    ).bind(id, Date.now()).first();
   } catch {
     post = null;
   }

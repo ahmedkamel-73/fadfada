@@ -1,5 +1,8 @@
 // اختبارات سريعة للـ API. شغّل السيرفر الأول، وبعدها: npm test
+import { createD1 } from '../dev/d1.mjs';
+
 const BASE = process.env.BASE || 'http://localhost:8788';
+const DB = createD1(new URL('../dev/fadfada.db', import.meta.url).pathname);
 let passed = 0;
 let failed = 0;
 
@@ -166,6 +169,25 @@ check('مفيش تكرار لميتا الأوپن جراف', (pageHtml.match(/p
 const pageGone = await fetch(`${BASE}/p/00000000-0000-0000-0000-000000000000`);
 const goneHtml = await pageGone.text();
 check('صفحة بوست ممسوح بتقول كده بوضوح', pageGone.status === 404 && goneHtml.includes('البوست ده مش موجود'));
+
+console.log('— عدّاد لمة السهرانين');
+const nightPost = await call('/api/posts', { method: 'POST', token: tokenA, payload: { action: 'create', text: 'بوست لمة السهرانين', phase: 'sehhar' } });
+check('بوست السهرانين ليه ميعاد', Boolean(nightPost.data.post?.expiresAt), JSON.stringify(nightPost.data).slice(0, 120));
+const leftMs = (nightPost.data.post?.expiresAt || 0) - Date.now();
+check('الميعاد جوه اليوم', leftMs > 0 && leftMs <= 24 * 60 * 60 * 1000, `فاضل ${Math.round(leftMs / 60000)} دقيقة`);
+const dayPost = await call('/api/posts', { method: 'POST', token: tokenA, payload: { action: 'create', text: 'بوست النهار', phase: 'sabah' } });
+check('بوست النهار مفيش له ميعاد', dayPost.data.post?.expiresAt === null);
+
+// بوست وقته خلص: لازم يختفي من الساحة ومن صفحته
+const meRow = await call('/api/auth', { token: tokenA });
+const expiredId = crypto.randomUUID();
+DB.prepare(`INSERT INTO posts (id, author_id, author, emoji, text, phase, timestamp, is_sehhar, ads_safe, expires_at)
+  VALUES (?1, ?2, ?3, '✨', 'بوست وقته خلص', 'sehhar', ?4, 1, 1, ?5)`)
+  .bind(expiredId, meRow.data.user.id, meRow.data.user.username, Date.now() - 120000, Date.now() - 60000).run();
+const feedExpired = await call('/api/posts?limit=50');
+check('البوست اللي وقته خلص مش في الساحة', !feedExpired.data.posts.some((post) => post.id === expiredId));
+const expiredPage = await fetch(`${BASE}/p/` + expiredId);
+check('وصفحته بترجع 404', expiredPage.status === 404);
 
 console.log('— الترقيم');
 const pageOne = await call('/api/posts?limit=2');

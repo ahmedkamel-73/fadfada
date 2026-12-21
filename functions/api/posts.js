@@ -1,6 +1,7 @@
 import { body, cleanText, fail, json, preflight } from '../_lib/http.js';
 import { AuthError, currentUser, requireUser } from '../_lib/auth.js';
 import { isHighlighted, rankFor } from '../_lib/rank.js';
+import { nextCairoMorning } from '../_lib/time.js';
 
 const POINTS = { like: 1, heart: 2, coffee: 5 };
 const PAGE_SIZE = 20;
@@ -41,6 +42,7 @@ function publicPost(row, viewer) {
     coffees: row.coffees,
     timestamp: row.timestamp,
     isSehhar: Boolean(row.is_sehhar),
+    expiresAt: row.expires_at || null,
     adsSafe: Boolean(row.ads_safe),
     rank: { title: rank.title, badge: rank.badge },
     highlighted: isHighlighted(row.author_points),
@@ -63,8 +65,8 @@ export async function onRequest({ request, env }) {
         const row = await env.DB.prepare(
           `SELECT p.*, u.points AS author_points
              FROM posts p LEFT JOIN users u ON u.id = p.author_id
-            WHERE p.id = ?1`,
-        ).bind(wanted).first();
+            WHERE p.id = ?1 AND (p.expires_at IS NULL OR p.expires_at > ?2)`,
+        ).bind(wanted, Date.now()).first();
         if (!row) return fail('البوست مش موجود', 404);
         return json({ post: publicPost(row, viewer) });
       }
@@ -74,9 +76,9 @@ export async function onRequest({ request, env }) {
         const own = await env.DB.prepare(
           `SELECT p.*, u.points AS author_points
              FROM posts p LEFT JOIN users u ON u.id = p.author_id
-            WHERE p.author_id = ?1
+            WHERE p.author_id = ?1 AND (p.expires_at IS NULL OR p.expires_at > ?2)
             ORDER BY p.timestamp DESC, p.id DESC LIMIT 200`,
-        ).bind(viewer.id).all();
+        ).bind(viewer.id, Date.now()).all();
         return json({ posts: (own.results || []).map((row) => publicPost(row, viewer)) });
       }
 
@@ -88,14 +90,16 @@ export async function onRequest({ request, env }) {
         ? await env.DB.prepare(
           `SELECT p.*, u.points AS author_points
              FROM posts p LEFT JOIN users u ON u.id = p.author_id
-            WHERE p.timestamp < ?1 OR (p.timestamp = ?1 AND p.id < ?2)
+            WHERE (p.expires_at IS NULL OR p.expires_at > ?4)
+              AND (p.timestamp < ?1 OR (p.timestamp = ?1 AND p.id < ?2))
             ORDER BY p.timestamp DESC, p.id DESC LIMIT ?3`,
-        ).bind(cursor.timestamp, cursor.id, limit + 1).all()
+        ).bind(cursor.timestamp, cursor.id, limit + 1, Date.now()).all()
         : await env.DB.prepare(
           `SELECT p.*, u.points AS author_points
              FROM posts p LEFT JOIN users u ON u.id = p.author_id
+            WHERE p.expires_at IS NULL OR p.expires_at > ?2
             ORDER BY p.timestamp DESC, p.id DESC LIMIT ?1`,
-        ).bind(limit + 1).all();
+        ).bind(limit + 1, Date.now()).all();
 
       const list = rows.results || [];
       const hasMore = list.length > limit;
@@ -126,15 +130,18 @@ export async function onRequest({ request, env }) {
       const emoji = typeof data.emoji === 'string' ? data.emoji.slice(0, 4) : '✨';
       const id = crypto.randomUUID();
       const now = Date.now();
+      // بوستات لمة السهرانين مؤقتة: بتختفي ٨ الصبح بتوقيت القاهرة.
+      const expiresAt = phase === 'sehhar' ? nextCairoMorning(now) : null;
       await env.DB.prepare(
-        `INSERT INTO posts (id, author_id, author, emoji, text, phase, timestamp, is_sehhar, ads_safe)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1)`,
-      ).bind(id, user.id, user.username, emoji, text, phase, now, phase === 'sehhar' ? 1 : 0).run();
+        `INSERT INTO posts (id, author_id, author, emoji, text, phase, timestamp, is_sehhar, ads_safe, expires_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9)`,
+      ).bind(id, user.id, user.username, emoji, text, phase, now, phase === 'sehhar' ? 1 : 0, expiresAt).run();
 
       return json({ post: publicPost({
         id, author: user.username, emoji, text, phase, likes: 0, hearts: 0, coffees: 0,
         liked_by: '[]', hearted_by: '[]', coffeed_by: '[]', timestamp: now,
         is_sehhar: phase === 'sehhar' ? 1 : 0, ads_safe: 1, author_points: user.points,
+        expires_at: expiresAt,
       }, user) });
     }
 

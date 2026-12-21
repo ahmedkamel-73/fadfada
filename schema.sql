@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS posts (
   coffeed_by TEXT DEFAULT '[]',
   timestamp INTEGER NOT NULL,
   is_sehhar INTEGER DEFAULT 0,
-  ads_safe INTEGER DEFAULT 1
+  ads_safe INTEGER DEFAULT 1,
+  expires_at INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_posts_ts ON posts(timestamp DESC);

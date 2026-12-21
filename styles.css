@@ -231,3 +231,7 @@ textarea { width: 100%; min-height: 70px; border-radius: 14px; border: 1px solid
   padding: 7px 14px; font: inherit; font-size: 12px; cursor: pointer; min-height: 34px;
 }
 .suggest-chip:hover { background: #0F172A; color: #fff; border-color: #0F172A; }
+
+/* ---------- عدّاد لمة السهرانين ---------- */
+.expiry { margin-top: 8px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.expiry.soon { color: #b45309; font-weight: 700; opacity: 1; }
