@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS posts (
   timestamp INTEGER NOT NULL,
   is_sehhar INTEGER DEFAULT 0,
   ads_safe INTEGER DEFAULT 1,
-  expires_at INTEGER
+  expires_at INTEGER,
+  question_id TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_posts_ts ON posts(timestamp DESC);
@@ -55,3 +56,24 @@ CREATE TABLE IF NOT EXISTS ads (
   html TEXT,
   updated_at INTEGER
 );
+
+-- أسئلة الليلة: شخصية وعاطفية، مفيش سياسة ولا دين ولا رأي في حد.
+CREATE TABLE IF NOT EXISTS questions (
+  id TEXT PRIMARY KEY,
+  text TEXT NOT NULL,
+  position INTEGER DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+-- قائمة البداية. الأدمن يقدر يعدّلها من اللوحة.
+INSERT OR IGNORE INTO questions (id, text, position, created_at) VALUES
+  ('q-01', 'إيه الحاجة اللي نفسك تقولها لحد ومش قادر؟', 1, 0),
+  ('q-02', 'آخر مرة حسيت إنك مبسوط بجد كانت إمتى؟', 2, 0),
+  ('q-03', 'إيه اللي مضايقك ومحدش يعرفه؟', 3, 0),
+  ('q-04', 'مين الشخص اللي وحشتك وانت مش قادر تكلمه؟', 4, 0),
+  ('q-05', 'إيه الحلم اللي سيبته ومش ناسيه؟', 5, 0),
+  ('q-06', 'لو ترجع بالزمن يوم واحد، تختار أنهي يوم؟', 6, 0),
+  ('q-07', 'إيه أكتر حاجة بتخاف منها وانت لوحدك؟', 7, 0),
+  ('q-08', 'إيه أول حاجة هتعملها لما الدنيا تبقى أحسن؟', 8, 0),
+  ('q-09', 'إيه الكلمة اللي نفسك تسمعها من حد معين؟', 9, 0),
+  ('q-10', 'إيه اللي خلاك تكبر قبل وقتك؟', 10, 0);

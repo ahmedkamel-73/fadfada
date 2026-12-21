@@ -2,6 +2,7 @@ import { body, cleanText, fail, json, preflight } from '../_lib/http.js';
 import { AuthError, currentUser, requireUser } from '../_lib/auth.js';
 import { isHighlighted, rankFor } from '../_lib/rank.js';
 import { nextCairoMorning } from '../_lib/time.js';
+import { currentQuestion } from '../_lib/questions.js';
 
 const POINTS = { like: 1, heart: 2, coffee: 5 };
 const PAGE_SIZE = 20;
@@ -55,6 +56,7 @@ function publicPost(row, viewer) {
     timestamp: row.timestamp,
     isSehhar: Boolean(row.is_sehhar),
     expiresAt: row.expires_at || null,
+    questionId: row.question_id || null,
     adsSafe: Boolean(row.ads_safe),
     rank: { title: rank.title, badge: rank.badge },
     highlighted: isHighlighted(row.author_points),
@@ -119,6 +121,7 @@ export async function onRequest({ request, env }) {
       const last = page[page.length - 1];
       return json({
         posts: page.map((row) => publicPost(row, viewer)),
+        question: await currentQuestion(env),
         hasMore,
         nextCursor: hasMore && last ? `${last.timestamp}_${last.id}` : null,
       });
@@ -144,16 +147,19 @@ export async function onRequest({ request, env }) {
       const now = Date.now();
       // بوستات لمة السهرانين مؤقتة: بتختفي ٨ الصبح بتوقيت القاهرة.
       const expiresAt = phase === 'sehhar' ? nextCairoMorning(now) : null;
+      // أي بوست بيتكتب وسؤال الليلة شغال، بيتحسب رد عليه.
+      const question = await currentQuestion(env);
+      const questionId = question ? question.id : null;
       await env.DB.prepare(
-        `INSERT INTO posts (id, author_id, author, emoji, text, phase, timestamp, is_sehhar, ads_safe, expires_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9)`,
-      ).bind(id, user.id, user.username, emoji, text, phase, now, phase === 'sehhar' ? 1 : 0, expiresAt).run();
+        `INSERT INTO posts (id, author_id, author, emoji, text, phase, timestamp, is_sehhar, ads_safe, expires_at, question_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?10)`,
+      ).bind(id, user.id, user.username, emoji, text, phase, now, phase === 'sehhar' ? 1 : 0, expiresAt, questionId).run();
 
       return json({ post: publicPost({
         id, author: user.username, emoji, text, phase, likes: 0, hearts: 0, coffees: 0,
         liked_by: '[]', hearted_by: '[]', coffeed_by: '[]', timestamp: now,
         is_sehhar: phase === 'sehhar' ? 1 : 0, ads_safe: 1, author_points: user.points,
-        expires_at: expiresAt,
+        expires_at: expiresAt, question_id: questionId,
       }, user) });
     }
 

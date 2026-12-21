@@ -9,7 +9,7 @@ export async function onRequest({ request, env }) {
     await requireAdmin(request, env);
 
     if (request.method === 'GET') {
-      const [users, posts, flagged, reports] = await Promise.all([
+      const [users, posts, flagged, reports, questions] = await Promise.all([
         env.DB.prepare('SELECT COUNT(*) AS n FROM users').first(),
         env.DB.prepare('SELECT COUNT(*) AS n FROM posts').first(),
         env.DB.prepare('SELECT COUNT(*) AS n FROM posts WHERE ads_safe = 0').first(),
@@ -18,6 +18,7 @@ export async function onRequest({ request, env }) {
              FROM reports r LEFT JOIN posts p ON p.id = r.post_id
             ORDER BY r.created_at DESC LIMIT 50`,
         ).all(),
+        env.DB.prepare('SELECT id, text FROM questions ORDER BY position, created_at').all(),
       ]);
       return json({
         stats: {
@@ -32,12 +33,43 @@ export async function onRequest({ request, env }) {
           text: row.text,
           author: row.author,
         })),
+        questions: (questions.results || []).map((row) => ({ id: row.id, text: row.text })),
       });
     }
 
     if (request.method !== 'POST') return fail('method', 405);
     const data = await body(request);
     const action = cleanText(data.action, 20);
+
+    // أسئلة الليلة: الأدمن بيحرّر القائمة كلها من اللوحة.
+    if (action === 'saveQuestions') {
+      const list = Array.isArray(data.questions) ? data.questions : [];
+      const wanted = [];
+      for (const item of list) {
+        const text = cleanText(item, 120);
+        if (text.length >= 4 && !wanted.includes(text)) wanted.push(text);
+        if (wanted.length >= 50) break;
+      }
+      if (!wanted.length) return fail('اكتب سؤال واحد على الأقل');
+      const rows = (await env.DB.prepare('SELECT id, text FROM questions ORDER BY position, created_at').all()).results || [];
+      const existing = new Set(rows.map((row) => row.text));
+      for (const row of rows) {
+        if (!wanted.includes(row.text)) {
+          await env.DB.prepare('DELETE FROM questions WHERE id = ?1').bind(row.id).run();
+        }
+      }
+      let position = rows.length + 1;
+      for (const text of wanted) {
+        if (existing.has(text)) continue;
+        await env.DB.prepare(
+          'INSERT INTO questions (id, text, position, created_at) VALUES (?1, ?2, ?3, ?4)',
+        ).bind(crypto.randomUUID(), text, position, Date.now()).run();
+        position += 1;
+      }
+      const fresh = (await env.DB.prepare('SELECT id, text FROM questions ORDER BY position, created_at').all()).results || [];
+      return json({ ok: true, questions: fresh.map((row) => ({ id: row.id, text: row.text })) });
+    }
+
     const postId = cleanText(data.postId, 64);
     if (!postId) return fail('البوست مطلوب');
 

@@ -39,7 +39,7 @@ const state = {
   emoji: '✨', regEmoji: '✨', mode: 'login', busy: false,
   singleId: null, single: null, singleMissing: false,
   cursor: null, hasMore: false, loading: true, loadingMore: false,
-  pendingPosts: [],
+  pendingPosts: [], question: null,
 };
 
 // لينك البوست الواحد: /p/{id}
@@ -319,9 +319,28 @@ function patchReactions(post) {
   }
 }
 
+// سؤال الليلة: بيتحط فوق الساحة، والبوسطات اللي بترد عليه بتظهر تحته في مكان بارز.
+function renderQuestion(question, answers) {
+  const box = $('questionBox');
+  if (!question) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = `<div class="q-head">
+      <span class="q-label">سؤال الليلة</span>
+      <div class="q-text">${esc(question.text)}</div>
+    </div>
+    <div class="q-answers">${answers.length
+      ? answers.map(postCard).join('')
+      : '<div class="q-empty">لسه محدش كتب عنه. ابدأ انت.</div>'}</div>`;
+  box.classList.remove('hidden');
+}
+
 function renderFeed() {
   const feed = $('feed');
   if (state.singleId) {
+    $('questionBox').classList.add('hidden');
     if (state.singleMissing) {
       feed.innerHTML = `<div class="card single-missing"><h3>البوست ده مش موجود</h3>
         <p class="small">يمكن صاحبه مسحه، أو اللينك غلط.</p>
@@ -335,17 +354,22 @@ function renderFeed() {
     feed.innerHTML = '<div class="empty">بنحمّل البوست..</div>';
     return;
   }
-  if (!state.posts.length) {
+  if (!state.posts.length && !state.question) {
     feed.innerHTML = state.loading
       ? skeleton() + skeleton() + skeleton()
       : '<div class="empty">لسه مفيش كلام.. ابدأ انت في فضفضة</div>';
     return;
   }
+  const question = state.question;
+  const answers = question ? state.posts.filter((post) => post.questionId === question.id) : [];
+  const rest = question ? state.posts.filter((post) => post.questionId !== question.id) : state.posts;
+  renderQuestion(question, answers);
+
   let html = '';
-  state.posts.forEach((post, index) => {
+  rest.forEach((post, index) => {
     html += postCard(post);
     // الإعلان بيتحط بس بين بوستين مش متبلّغ عنهم.
-    const next = state.posts[index + 1];
+    const next = rest[index + 1];
     if ((index + 1) % 5 === 0 && next && post.adsSafe && next.adsSafe) {
       html += adBlock('feed_every_5');
     }
@@ -369,6 +393,7 @@ async function loadPosts() {
   try {
     const data = await api('/api/posts?limit=20');
     state.posts = data.posts || [];
+    state.question = data.question || null;
     state.hasMore = Boolean(data.hasMore);
     state.cursor = data.nextCursor || null;
   } catch {
@@ -387,6 +412,7 @@ async function loadMore() {
   renderFeed();
   try {
     const data = await api(`/api/posts?limit=20&cursor=${encodeURIComponent(state.cursor)}`);
+    if (data.question) state.question = data.question;
     const known = new Set(state.posts.map((post) => post.id));
     state.posts = [...state.posts, ...(data.posts || []).filter((post) => !known.has(post.id))];
     state.hasMore = Boolean(data.hasMore);
@@ -703,6 +729,14 @@ async function renderAdmin() {
       )).join('') : '<div class="small">مفيش بلاغات.</div>'}</div>
     </div>
     <div class="card">
+      <h3>أسئلة الليلة</h3>
+      <textarea id="questionsBox" rows="8" placeholder="سؤال في كل سطر">${esc((data.questions || []).map((q) => q.text).join('\n'))}</textarea>
+      <div style="display:flex;gap:6px;margin-top:6px">
+        <button class="mini" data-save-questions="1" type="button">حفظ الأسئلة</button>
+      </div>
+      <p class="small">سؤال واحد في كل سطر، والسؤال بيتغير كل ليلة ٩ مساءً بالترتيب. خليها شخصية وعاطفية — مفيش سياسة ولا دين ولا رأي في حد.</p>
+    </div>
+    <div class="card">
       <h3>مساحات الإعلانات</h3>
       ${slots.map((slot) => `
         <div class="row" style="flex-direction:column;align-items:stretch">
@@ -808,6 +842,18 @@ function bindEvents() {
     else if (target.dataset.confirm) await removePost(target.dataset.confirm);
     else if (target.dataset.cancel) target.closest('.confirm-row')?.remove();
     else if (target.dataset.more) await loadMore();
+    else if (target.dataset.saveQuestions) {
+      const texts = document.querySelector('#questionsBox').value
+        .split('\n').map((line) => line.trim()).filter(Boolean);
+      try {
+        await api('/api/admin', { method: 'POST', payload: { action: 'saveQuestions', questions: texts } });
+        toast('اتحفظت الأسئلة');
+        await loadPosts();
+        await renderAdmin();
+      } catch (err) {
+        toast(err.message);
+      }
+    }
     else if (target.dataset.suggest) {
       $('nameInput').value = target.dataset.suggest;
       $('suggestRow').classList.add('hidden');

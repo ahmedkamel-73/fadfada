@@ -200,6 +200,24 @@ check('البوست اللي وقته خلص مش في الساحة', !feedExpir
 const expiredPage = await fetch(`${BASE}/p/` + expiredId);
 check('وصفحته بترجع 404', expiredPage.status === 404);
 
+console.log('— سؤال الليلة');
+const withQuestion = await call('/api/posts?limit=5');
+const question = withQuestion.data.question;
+check('الساحة بترجع سؤال الليلة', Boolean(question?.id && question?.text), JSON.stringify(question));
+check('السؤال له بداية ونهاية', question?.startsAt > 0 && question?.endsAt > question?.startsAt);
+const questionPost = await call('/api/posts', { method: 'POST', token: tokenB, payload: { action: 'create', text: 'ردي على سؤال الليلة' } });
+check('البوست بيتسجل كرد على السؤال', questionPost.data.post?.questionId === question?.id, JSON.stringify(questionPost.data.post?.questionId));
+const adminQuestions = await call('/api/admin', { token: adminToken });
+check('اللوحة بترجع قائمة الأسئلة', Array.isArray(adminQuestions.data.questions) && adminQuestions.data.questions.length > 0);
+const newQuestion = `سؤال تجربة ${run}`;
+const savedQuestions = await call('/api/admin', {
+  method: 'POST', token: adminToken,
+  payload: { action: 'saveQuestions', questions: [...adminQuestions.data.questions.map((q) => q.text), newQuestion] },
+});
+check('الأدمن يقدر يضيف سؤال', savedQuestions.status === 200 && savedQuestions.data.questions.some((q) => q.text === newQuestion), JSON.stringify(savedQuestions.data).slice(0, 150));
+const userTriesQuestions = await call('/api/admin', { method: 'POST', token: tokenB, payload: { action: 'saveQuestions', questions: ['سؤال من مستخدم'] } });
+check('مستخدم عادي ممنوع يعدّل الأسئلة', userTriesQuestions.status === 403);
+
 console.log('— الترقيم');
 const pageOne = await call('/api/posts?limit=2');
 check('الصفحة الأولى بترجع الحد المطلوب', pageOne.status === 200 && pageOne.data.posts.length === 2, JSON.stringify(pageOne.data).slice(0, 120));

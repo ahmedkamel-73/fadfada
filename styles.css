@@ -238,3 +238,14 @@ textarea { width: 100%; min-height: 70px; border-radius: 14px; border: 1px solid
 
 /* ---------- حسوا زي كده ---------- */
 .felt { margin-top: 8px; font-size: 11px; color: var(--muted); }
+
+/* ---------- سؤال الليلة ---------- */
+.q-box { display: grid; gap: 10px; margin: 0 0 16px; }
+.q-head {
+  padding: 16px 18px; border-radius: 22px;
+  background: color-mix(in srgb, var(--ink) 92%, transparent); color: #FFF8E7;
+}
+.q-label { font-size: 10px; letter-spacing: .5px; opacity: .7; }
+.q-text { margin-top: 6px; font-size: 17px; font-weight: 700; line-height: 1.7; }
+.q-answers { display: grid; gap: 12px; }
+.q-empty { padding: 14px; text-align: center; font-size: 12px; opacity: .6; }

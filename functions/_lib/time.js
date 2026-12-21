@@ -35,3 +35,20 @@ export function nextCairoMorning(ms = Date.now()) {
   if (target <= ms) target += 24 * 60 * 60 * 1000;
   return target;
 }
+
+// سؤال اليوم بيتغير كل ليلة ٩ بالليل بتوقيت القاهرة.
+function cairoNineToday(ms) {
+  const p = cairoParts(ms);
+  return Date.UTC(p.year, p.month - 1, p.day, 21, 0, 0) - cairoOffset(ms);
+}
+
+export function nineWindow(ms = Date.now()) {
+  const today = cairoNineToday(ms);
+  const startsAt = today <= ms ? today : today - 24 * 60 * 60 * 1000;
+  return { startsAt, endsAt: startsAt + 24 * 60 * 60 * 1000 };
+}
+
+// رقم الليلة: بيفضل ثابت من ٩ مساءً لحد ٩ مساءً اللي بعدها.
+export function nightIndex(ms = Date.now()) {
+  return Math.floor(nineWindow(ms).startsAt / (24 * 60 * 60 * 1000));
+}
