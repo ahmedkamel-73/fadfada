@@ -612,7 +612,7 @@ async function refreshAll() {
       localStorage.removeItem(TOKEN_KEY);
     }
   }
-  $('login').classList.toggle('hidden', Boolean(state.user));
+  if (state.user) closeLogin();
   $('guestBar').classList.toggle('hidden', Boolean(state.user) || state.tab !== 'wall' || Boolean(state.singleId));
   $('composer').classList.toggle('hidden', !state.user || state.tab !== 'wall' || Boolean(state.singleId));
   $('adminTab').classList.toggle('hidden', state.user?.role !== 'admin');
