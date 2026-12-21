@@ -1,6 +1,7 @@
 import { body, cleanText, fail, json, preflight } from '../_lib/http.js';
 import { AuthError, requireAdmin } from '../_lib/auth.js';
 import { cairoDayLabel, cairoDayStart } from '../_lib/time.js';
+import { currentQuestion } from '../_lib/questions.js';
 
 export async function onRequest({ request, env }) {
   const early = preflight(request);
@@ -72,6 +73,21 @@ export async function onRequest({ request, env }) {
             replies: totalsReplies?.n || 0,
             reactions: (totals?.likes || 0) + (totals?.hearts || 0) + (totals?.coffees || 0),
           },
+        });
+      }
+
+      // قسم الأسئلة: القايمة كاملة + سؤال الليلة الحالي.
+      if (wanted === 'questions') {
+        const q = cleanText(new URL(request.url).searchParams.get('q') || '', 60);
+        const rows = (await env.DB.prepare(
+          'SELECT id, text, position FROM questions ORDER BY position, created_at',
+        ).all()).results || [];
+        const tonight = await currentQuestion(env);
+        const filtered = q ? rows.filter((row) => row.text.includes(q)) : rows;
+        return json({
+          questions: filtered.map((row) => ({ id: row.id, text: row.text, position: row.position })),
+          total: rows.length,
+          tonight: tonight ? { id: tonight.id, text: tonight.text } : null,
         });
       }
 
@@ -182,6 +198,31 @@ export async function onRequest({ request, env }) {
       }
       const fresh = (await env.DB.prepare('SELECT id, text FROM questions ORDER BY position, created_at').all()).results || [];
       return json({ ok: true, questions: fresh.map((row) => ({ id: row.id, text: row.text })) });
+    }
+
+    // الأسئلة: إضافة سؤال جديد، أو مسح سؤال واحد بالـ id (مفيش مسح جماعي).
+    if (action === 'addQuestion') {
+      const text = cleanText(data.text, 120);
+      if (text.length < 4) return fail('السؤال قصير أوي');
+      const existing = await env.DB.prepare('SELECT id, text FROM questions').all();
+      const rows = existing.results || [];
+      if (rows.some((row) => row.text === text)) return fail('السؤال موجود بالفعل');
+      if (rows.length >= 200) return fail('القايمة وصلت الحد الأقصى');
+      const last = rows.length ? Math.max(...rows.map((row) => Number(row.position) || 0)) : 0;
+      await env.DB.prepare(
+        'INSERT INTO questions (id, text, position, created_at) VALUES (?1, ?2, ?3, ?4)',
+      ).bind(crypto.randomUUID(), text, last + 1, Date.now()).run();
+      return json({ ok: true });
+    }
+
+    if (action === 'deleteQuestion') {
+      const questionId = cleanText(data.questionId, 64);
+      const row = await env.DB.prepare('SELECT id FROM questions WHERE id = ?1').bind(questionId).first();
+      if (!row) return fail('السؤال مش موجود', 404);
+      const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM questions').first();
+      if ((count?.n || 0) <= 1) return fail('لازم يفضل سؤال واحد على الأقل');
+      await env.DB.prepare('DELETE FROM questions WHERE id = ?1').bind(questionId).run();
+      return json({ ok: true });
     }
 
     // البلاغ: «تم» بيعلّمه مقروء، عشان عدّاد «جديد» ينزل.

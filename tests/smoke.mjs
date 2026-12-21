@@ -234,6 +234,29 @@ check('الأدمن يقدر يضيف سؤال', savedQuestions.status === 200 &
 const userTriesQuestions = await call('/api/admin', { method: 'POST', token: tokenB, payload: { action: 'saveQuestions', questions: ['سؤال من مستخدم'] } });
 check('مستخدم عادي ممنوع يعدّل الأسئلة', userTriesQuestions.status === 403);
 
+console.log('— قسم الأسئلة');
+const qSection = await call('/api/admin?section=questions', { token: adminToken });
+check('قسم الأسئلة بيرجع القايمة', qSection.status === 200 && Array.isArray(qSection.data.questions) && qSection.data.questions.length > 0);
+check('قسم الأسئلة بيقول سؤال الليلة', Boolean(qSection.data.tonight?.id && qSection.data.tonight?.text), JSON.stringify(qSection.data.tonight));
+check('سؤال الليلة موجود في القايمة', qSection.data.questions.some((row) => row.id === qSection.data.tonight?.id));
+const qSearch = await call(`/api/admin?section=questions&q=${encodeURIComponent('مبسوط')}`, { token: adminToken });
+check('البحث في الأسئلة بيشتغل', qSearch.status === 200 && qSearch.data.questions.length >= 1 && qSearch.data.questions.length < qSection.data.questions.length, JSON.stringify(qSearch.data.questions.length));
+const addedQuestion = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'addQuestion', text: `سؤال إضافة ${run}` } });
+check('إضافة سؤال بالـ API', addedQuestion.status === 200);
+const dupQuestion = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'addQuestion', text: `سؤال إضافة ${run}` } });
+check('السؤال المكرر مرفوض', dupQuestion.status === 400);
+const afterAdd = await call('/api/admin?section=questions', { token: adminToken });
+const addedRow = afterAdd.data.questions.find((row) => row.text === `سؤال إضافة ${run}`);
+check('السؤال الجديد ظهر في القايمة', Boolean(addedRow));
+const delQuestion = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'deleteQuestion', questionId: addedRow.id } });
+check('مسح سؤال بالـ id', delQuestion.status === 200);
+const afterDel = await call('/api/admin?section=questions', { token: adminToken });
+check('السؤال الممسوح راح من القايمة', !afterDel.data.questions.some((row) => row.id === addedRow.id));
+const delMissing = await call('/api/admin', { method: 'POST', token: adminToken, payload: { action: 'deleteQuestion', questionId: 'مش-موجود' } });
+check('مسح سؤال مش موجود بيرجع 404', delMissing.status === 404);
+const userQ = await call('/api/admin?section=questions', { token: tokenB });
+check('مستخدم عادي ممنوع من قسم الأسئلة', userQ.status === 403);
+
 console.log('— الترقيم');
 const pageOne = await call('/api/posts?limit=2');
 check('الصفحة الأولى بترجع الحد المطلوب', pageOne.status === 200 && pageOne.data.posts.length === 2, JSON.stringify(pageOne.data).slice(0, 120));

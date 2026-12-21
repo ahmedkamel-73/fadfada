@@ -40,7 +40,7 @@ const state = {
   singleId: null, single: null, singleMissing: false, singleExpired: false,
   cursor: null, hasMore: false, loading: true, loadingMore: false,
   pendingPosts: [], question: null,
-  adminSection: 'users', adminQuery: '', adminPostQuery: '',
+  adminSection: 'users', adminQuery: '', adminPostQuery: '', adminQuestionQuery: '',
 };
 
 // لينك البوست الواحد: /p/{id}
@@ -930,30 +930,57 @@ function adminReportsCard(data) {
     </div>`;
 }
 
-function adminQuestionsCard(data) {
+function adminQuestionsCard(data, query) {
+  const questions = data.questions || [];
+  const tonight = data.tonight;
   return `<div class="card">
       <h3>أسئلة الليلة</h3>
-      <textarea id="questionsBox" rows="8" placeholder="سؤال في كل سطر">${esc((data.questions || []).map((q) => q.text).join('\n'))}</textarea>
-      <div style="display:flex;gap:6px;margin-top:6px">
-        <button class="mini" data-save-questions="1" type="button">حفظ الأسئلة</button>
+      ${tonight ? `<p class="small">سؤال الليلة: <b>${esc(tonight.text)}</b></p>` : '<p class="small">مفيش أسئلة.</p>'}
+      <input id="questionSearch" type="search" placeholder="دوّر في الأسئلة" value="${esc(query || '')}" />
+      <p class="small">${esc(arabicDigits(questions.length))} سؤال${query ? ` (من ${esc(arabicDigits(data.total || 0))})` : ''} — السؤال بيتغير كل ليلة ٩ مساءً بالترتيب.</p>
+      <div class="admin-list">
+        ${questions.map((question) => `<div class="row">
+          <span class="small" style="opacity:.5">${esc(arabicDigits(question.position || 0))}</span>
+          <span style="flex:1">${esc(question.text)}</span>
+          ${tonight && tonight.id === question.id ? '<span class="tag">الليلة</span>' : ''}
+          <button class="mini danger" data-del-question="${esc(question.id)}" type="button">امسح</button>
+        </div>`).join('') || '<p class="small">مفيش نتايج للبحث ده.</p>'}
       </div>
-      <p class="small">سؤال واحد في كل سطر، والسؤال بيتغير كل ليلة ٩ مساءً بالترتيب. خليها شخصية وعاطفية — مفيش سياسة ولا دين ولا رأي في حد.</p>
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <input id="newQuestion" placeholder="سؤال جديد" style="flex:1" />
+        <button class="mini" data-add-question="1" type="button">ضيف</button>
+      </div>
+      <p class="small">خليها شخصية وعاطفية — مفيش سياسة ولا دين ولا رأي في حد. المسح بيشيل سؤال واحد بس.</p>
     </div>`;
 }
 
+const AD_SLOTS = [
+  { key: 'top_feed', label: 'فوق الساحة' },
+  { key: 'feed_every_5', label: 'وسط الساحة (كل ٥ بوستات)' },
+  { key: 'login_banner', label: 'شاشة الدخول' },
+];
+
 function adminAdsCard() {
-  const slots = ['top_feed', 'feed_every_5', 'login_banner'];
   return `<div class="card">
       <h3>مساحات الإعلانات</h3>
-      ${slots.map((slot) => `
+      <p class="small">كل مساحة ليها كود لوحدها. «حفظ وتشغيل» بيحفظ الكود ويظهره، و«إيقاف» بيوقفه من غير ما يمسح الكود.</p>
+      ${AD_SLOTS.map((slot) => {
+        const code = state.ads[slot.key] || '';
+        const on = Boolean(code.trim());
+        return `
         <div class="row" style="flex-direction:column;align-items:stretch">
-          <b class="small">${esc(slot)}</b>
-          <textarea data-ad-html="${esc(slot)}" placeholder="كود الإعلان هنا">${esc(state.ads[slot] || '')}</textarea>
-          <div style="display:flex;gap:6px;margin-top:6px">
-            <button class="mini" data-ad-save="${esc(slot)}" data-enabled="1" type="button">حفظ وتشغيل</button>
-            <button class="mini" data-ad-save="${esc(slot)}" data-enabled="0" type="button">إيقاف</button>
+          <div style="display:flex;align-items:center;gap:6px">
+            <b class="small" style="flex:1">${esc(slot.label)}</b>
+            <span class="tag">${on ? 'شغال' : 'متوقف'}</span>
           </div>
-        </div>`).join('')}
+          <textarea data-ad-html="${esc(slot.key)}" placeholder="كود الإعلان هنا">${esc(code)}</textarea>
+          <div style="display:flex;gap:6px;margin-top:6px">
+            <button class="mini" data-ad-save="${esc(slot.key)}" data-enabled="1" type="button">حفظ وتشغيل</button>
+            <button class="mini" data-ad-save="${esc(slot.key)}" data-enabled="0" type="button">إيقاف</button>
+          </div>
+        </div>`;
+      }).join('')}
+      <p class="small">ملاحظة: في الكود ثلاث مساحات بس دلوقتي (فوق الساحة، وسط الساحة، شاشة الدخول).</p>
     </div>`;
 }
 
@@ -1062,7 +1089,13 @@ async function renderAdmin() {
   } else if (section === 'reports') {
     body = adminReportsCard(data);
   } else if (section === 'questions') {
-    body = adminQuestionsCard(data);
+    let questions = { questions: data.questions || [], total: (data.questions || []).length, tonight: null };
+    try {
+      questions = await api(`/api/admin?section=questions&q=${encodeURIComponent(state.adminQuestionQuery || '')}`);
+    } catch (err) {
+      toast(err.message);
+    }
+    body = adminQuestionsCard(questions, state.adminQuestionQuery || '');
   } else if (section === 'ads') {
     body = adminAdsCard();
   } else {
@@ -1185,6 +1218,28 @@ function bindEvents() {
         toast(err.message);
       }
     }
+    else if (target.dataset.delQuestion) {
+      try {
+        await api('/api/admin', { method: 'POST', payload: { action: 'deleteQuestion', questionId: target.dataset.delQuestion } });
+        toast('اتمسح');
+        await renderAdmin();
+      } catch (err) {
+        toast(err.message);
+      }
+    }
+    else if (target.dataset.addQuestion) {
+      const field = $('newQuestion');
+      const text = (field?.value || '').trim();
+      if (text.length < 4) { toast('اكتب سؤال أطول من كده'); return; }
+      try {
+        await api('/api/admin', { method: 'POST', payload: { action: 'addQuestion', text } });
+        toast('اتضاف');
+        if (field) field.value = '';
+        await renderAdmin();
+      } catch (err) {
+        toast(err.message);
+      }
+    }
     else if (target.dataset.suggest) {
       $('nameInput').value = target.dataset.suggest;
       $('suggestRow').classList.add('hidden');
@@ -1281,9 +1336,10 @@ async function start() {
   $('postText').addEventListener('input', updateCount);
   $('admin').addEventListener('input', (event) => {
     const id = event.target.id;
-    if (id !== 'userSearch' && id !== 'postSearch') return;
+    if (id !== 'userSearch' && id !== 'postSearch' && id !== 'questionSearch') return;
     if (id === 'userSearch') state.adminQuery = event.target.value.trim();
-    else state.adminPostQuery = event.target.value.trim();
+    else if (id === 'postSearch') state.adminPostQuery = event.target.value.trim();
+    else state.adminQuestionQuery = event.target.value.trim();
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       renderAdmin().then(() => {
